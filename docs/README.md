@@ -43,3 +43,17 @@ maintained guides so bookmarks and external links continue to work:
 - [Performance tuning](performance_tuning.html)
 - [Module developer guide](module_developer_guide.html)
 - [Plugin SDK](plugin_sdk.html)
+
+# Advanced DNS discovery
+
+DNSSEC signature checks and NSEC traversal are disabled by default. Set
+`discovery.enable_dnssec_validation: true` to record resolver-visible DNSKEY
+and RRSIG validation evidence. NSEC traversal additionally requires
+`discovery.enable_nsec_walking: true`; it is bounded by
+`discovery.nsec_walk_max_records` (1–128, default 16), uses only the
+operator-configured resolver, and never attempts AXFR.
+
+For zones signed with NSEC3, set `discovery.enable_nsec3_walking: true` to
+follow the hashed denial-of-existence chain instead. NSEC3 owners are salted
+hashes, so the walk recovers chain structure and opt-out posture rather than
+host names; it uses the same record bound and configured resolver.

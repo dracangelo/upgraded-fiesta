@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -88,6 +89,26 @@ func (s *RichProtocolScanner) Handle(ctx context.Context, evt models.Event) ([]m
 	case 6379: // Redis
 		if res, err := s.ProbeRedis(ctx, host, port); err == nil && res != "" {
 			s.recordService(ctx, scanID, host, port, "redis", res)
+		}
+	case 9042: // Cassandra native protocol
+		if res, err := s.ProbeCassandra(ctx, host, port); err == nil && res != "" {
+			s.recordService(ctx, scanID, host, port, "cassandra", res)
+		}
+	case 8123, 9000: // ClickHouse HTTP / native
+		if res, err := s.ProbeClickHouse(ctx, host, port); err == nil && res != "" {
+			s.recordService(ctx, scanID, host, port, "clickhouse", res)
+		}
+	case 8086: // InfluxDB HTTP
+		if res, err := s.ProbeInfluxDB(ctx, host, port); err == nil && res != "" {
+			s.recordService(ctx, scanID, host, port, "influxdb", res)
+		}
+	case 1521: // Oracle TNS
+		if res, err := s.ProbeOracleTNS(ctx, host, port); err == nil && res != "" {
+			s.recordService(ctx, scanID, host, port, "oracle-tns", res)
+		}
+	case 1433: // Microsoft SQL Server
+		if res, err := s.ProbeMSSQL(ctx, host, port); err == nil && res != "" {
+			s.recordService(ctx, scanID, host, port, "mssql", res)
 		}
 	}
 
@@ -352,6 +373,260 @@ func (s *RichProtocolScanner) ProbeRedis(ctx context.Context, host string, port 
 		return "Redis (Password protected: -NOAUTH)", nil
 	}
 	return "Redis Handshake Detected", nil
+}
+
+// ProbeCassandra performs the native-protocol OPTIONS handshake. A SUPPORTED
+// response proves the protocol version and capabilities without authenticating.
+func (s *RichProtocolScanner) ProbeCassandra(ctx context.Context, host string, port int) (string, error) {
+	d := net.Dialer{Timeout: s.timeout}
+	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil {
+		return "", err
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(s.timeout))
+
+	// Native protocol v4 OPTIONS frame: version, flags, stream, opcode(0x05), length(0).
+	if _, err := conn.Write([]byte{0x04, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00, 0x00}); err != nil {
+		return "", err
+	}
+	header := make([]byte, 9)
+	if _, err := io.ReadFull(conn, header); err != nil {
+		return "", err
+	}
+	if header[4] != 0x06 { // SUPPORTED opcode
+		return "", fmt.Errorf("unexpected Cassandra opcode 0x%02x", header[4])
+	}
+	length := int(binary.BigEndian.Uint32(header[5:9]))
+	if length < 0 || length > 4096 {
+		return "", fmt.Errorf("unexpected Cassandra payload length %d", length)
+	}
+	payload := make([]byte, length)
+	if _, err := io.ReadFull(conn, payload); err != nil {
+		return "", err
+	}
+	capabilities := cassandraSupportedCapabilities(payload)
+	detail := "Cassandra native protocol SUPPORTED"
+	if version := capabilities["CQL_VERSION"]; version != "" {
+		detail += " (CQL_VERSION=" + version + ")"
+	}
+	if versions := capabilities["PROTOCOL_VERSIONS"]; versions != "" {
+		detail += " (protocols=" + versions + ")"
+	}
+	return detail, nil
+}
+
+// ProbeClickHouse confirms the HTTP ping endpoint and extracts a version when
+// the server exposes one through an unauthenticated health endpoint.
+func (s *RichProtocolScanner) ProbeClickHouse(ctx context.Context, host string, port int) (string, error) {
+	client := &http.Client{Timeout: s.timeout}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://%s/ping", net.JoinHostPort(host, strconv.Itoa(port))), nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64))
+	if resp.StatusCode != http.StatusOK || !strings.Contains(strings.ToLower(string(body)), "ok") {
+		return "", fmt.Errorf("clickhouse ping not confirmed")
+	}
+	detail := "ClickHouse HTTP ping confirmed (unauthenticated)"
+	if revision := resp.Header.Get("X-ClickHouse-Summary"); revision != "" {
+		detail += " (summary present)"
+	}
+	return detail, nil
+}
+
+// ProbeInfluxDB reads the unauthenticated /health endpoint and extracts the
+// reported version when present.
+func (s *RichProtocolScanner) ProbeInfluxDB(ctx context.Context, host string, port int) (string, error) {
+	client := &http.Client{Timeout: s.timeout}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://%s/health", net.JoinHostPort(host, strconv.Itoa(port))), nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	if resp.StatusCode != http.StatusOK || !strings.Contains(strings.ToLower(string(body)), "status") {
+		return "", fmt.Errorf("influxdb health endpoint not confirmed")
+	}
+	detail := "InfluxDB health endpoint confirmed"
+	if version := observedJSONVersion(body); version != "" {
+		detail += " (version=" + version + ")"
+	}
+	return detail, nil
+}
+
+// ProbeOracleTNS sends the documented, non-authenticating TNS "version" command
+// and interprets the packet type and any printable server version returned.
+func (s *RichProtocolScanner) ProbeOracleTNS(ctx context.Context, host string, port int) (string, error) {
+	d := net.Dialer{Timeout: s.timeout}
+	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil {
+		return "", err
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(s.timeout))
+
+	if _, err := conn.Write(buildTNSVersionProbe()); err != nil {
+		return "", err
+	}
+	buf := make([]byte, 2048)
+	n, err := conn.Read(buf)
+	if err != nil || n < 8 {
+		return "", err
+	}
+	packetType, detail := parseTNSResponse(buf[:n])
+	if packetType == "" {
+		return "", fmt.Errorf("unrecognized TNS response")
+	}
+	return detail, nil
+}
+
+// ProbeMSSQL performs a TDS pre-login exchange and extracts the server version
+// from the unauthenticated pre-login response.
+func (s *RichProtocolScanner) ProbeMSSQL(ctx context.Context, host string, port int) (string, error) {
+	d := net.Dialer{Timeout: s.timeout}
+	conn, err := d.DialContext(ctx, "tcp", net.JoinHostPort(host, strconv.Itoa(port)))
+	if err != nil {
+		return "", err
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(s.timeout))
+
+	if _, err := conn.Write(buildTDSPreloginRequest()); err != nil {
+		return "", err
+	}
+	header := make([]byte, 8)
+	if _, err := io.ReadFull(conn, header); err != nil {
+		return "", err
+	}
+	if header[0] != 0x04 { // TABULAR_RESULT
+		return "", fmt.Errorf("unexpected TDS response type 0x%02x", header[0])
+	}
+	length := int(binary.BigEndian.Uint16(header[2:4]))
+	if length <= 8 || length > 4096 {
+		return "", fmt.Errorf("unexpected TDS length %d", length)
+	}
+	payload := make([]byte, length-8)
+	if _, err := io.ReadFull(conn, payload); err != nil {
+		return "", err
+	}
+	if version := parseTDSPreloginVersion(payload); version != "" {
+		return "Microsoft SQL Server (pre-login version " + version + ")", nil
+	}
+	return "Microsoft SQL Server TDS pre-login accepted", nil
+}
+
+// buildTNSVersionProbe constructs a minimal TNS CONNECT packet carrying the
+// (COMMAND=version) descriptor, which requires no credentials.
+func buildTNSVersionProbe() []byte {
+	connectData := []byte("(COMMAND=version)")
+	body := make([]byte, 0, 58+len(connectData))
+	appendUint16 := func(value uint16) { body = append(body, byte(value>>8), byte(value)) }
+	appendUint16(0x0139)                        // version
+	appendUint16(0x012c)                        // version-compatible
+	appendUint16(0x0000)                        // service options
+	appendUint16(0x0800)                        // session data unit
+	appendUint16(0x7fff)                        // max transmission data unit
+	appendUint16(0x7f08)                        // NT protocol characteristics
+	appendUint16(0x0000)                        // line turnaround
+	appendUint16(0x0001)                        // value of 1 in hardware
+	appendUint16(uint16(len(connectData)))      // length of connect data
+	appendUint16(0x003a)                        // offset to connect data
+	body = append(body, 0x00, 0x00, 0x00, 0x00) // max recv connect data
+	body = append(body, 0x41, 0x00)             // connect flags
+	for len(body) < 58 {                        // reserved padding to the declared offset
+		body = append(body, 0x00)
+	}
+	body = append(body, connectData...)
+
+	header := []byte{0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00}
+	length := uint16(len(header) + len(body))
+	header[0] = byte(length >> 8)
+	header[1] = byte(length)
+	return append(header, body...)
+}
+
+// parseTNSResponse classifies a TNS packet and extracts printable version data.
+func parseTNSResponse(data []byte) (string, string) {
+	if len(data) < 8 {
+		return "", ""
+	}
+	switch data[4] {
+	case 0x02:
+		detail := "Oracle TNS ACCEPT"
+		if version := tnsPrintableVersion(data[8:]); version != "" {
+			detail += " (server=" + version + ")"
+		}
+		return "accept", detail
+	case 0x04:
+		return "refuse", "Oracle TNS REFUSE (service or listener rejected the request)"
+	case 0x0b, 0x0c:
+		return "redirect", "Oracle TNS REDIRECT"
+	case 0x11:
+		return "resend", "Oracle TNS RESEND (listener requested a retransmission)"
+	}
+	return "", ""
+}
+
+var tnsVersionPattern = regexp.MustCompile(`[A-Za-z0-9._-]{2,}(?:Version|VERSION)[A-Za-z0-9._ -]{0,40}`)
+
+func tnsPrintableVersion(data []byte) string {
+	text := cleanEvidence(strings.Map(func(r rune) rune {
+		if r >= 32 && r < 127 {
+			return r
+		}
+		return ' '
+	}, string(data)))
+	if match := tnsVersionPattern.FindString(text); match != "" {
+		return strings.TrimSpace(match)
+	}
+	return strings.TrimSpace(text)
+}
+
+// buildTDSPreloginRequest constructs a TDS 7.x pre-login packet advertising only
+// the client VERSION option so the server returns its own version.
+func buildTDSPreloginRequest() []byte {
+	optionTable := []byte{0x00, 0x00, 0x00, 0x06, 0xff} // VERSION option + terminator
+	offset := len(optionTable)
+	optionTable[1] = byte(offset >> 8)
+	optionTable[2] = byte(offset)
+	clientVersion := []byte{0x00, 0x00, 0x00, 0x00, 0x00, 0x00}
+	payload := append(optionTable, clientVersion...)
+
+	header := []byte{0x12, 0x01, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00}
+	length := len(header) + len(payload)
+	header[2] = byte(length >> 8)
+	header[3] = byte(length)
+	return append(header, payload...)
+}
+
+// parseTDSPreloginVersion reads the VERSION option from a pre-login response.
+func parseTDSPreloginVersion(payload []byte) string {
+	if len(payload) < 5 {
+		return ""
+	}
+	for i := 0; i+5 <= len(payload); i++ {
+		if payload[i] != 0x00 { // VERSION token
+			continue
+		}
+		offset := int(binary.BigEndian.Uint16(payload[i+1 : i+3]))
+		length := int(binary.BigEndian.Uint16(payload[i+3 : i+5]))
+		if length != 6 || offset+6 > len(payload) {
+			continue
+		}
+		v := payload[offset : offset+6]
+		return fmt.Sprintf("%d.%d.%d.%d", v[0], v[1], binary.BigEndian.Uint16(v[2:4]), binary.BigEndian.Uint16(v[4:6]))
+	}
+	return ""
 }
 
 // ProbeCloudIMDS queries standard link-local IMDS endpoints safely.

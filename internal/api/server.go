@@ -143,6 +143,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	mux.HandleFunc("/api/v1/distributed/agent/evidence", s.handleDistributedAgentEvidence)
 	mux.HandleFunc("/api/v1/distributed/agent/complete", s.handleDistributedAgentComplete)
 	mux.HandleFunc("/api/v1/dashboard/snapshot", s.handleDashboardSnapshot)
+	mux.HandleFunc("/api/v1/engagement/templates", s.handleEngagementTemplates)
 	mux.HandleFunc("/api/v1/engagement/plan", s.handleEngagementPlan)
 	mux.HandleFunc("/api/v1/engagements", s.handleEngagements)
 	mux.HandleFunc("/api/v1/scans", s.handleScans)
@@ -597,12 +598,71 @@ type runScanRequest struct {
 
 // engagementPlanRequest deliberately contains only the information needed to
 // create a new safe plan. It cannot enable active testing, attach credentials,
-// or alter the running server's own scope.
+// or alter the running server's own scope. The advanced fields are optional
+// safe-enumeration opt-ins; every one defaults to disabled.
 type engagementPlanRequest struct {
 	Target        string `json:"target"`
 	Profile       string `json:"profile"`
 	Authorization string `json:"authorization"`
 	Filename      string `json:"filename"`
+
+	EnableDNSSECValidation     bool     `json:"enable_dnssec_validation"`
+	EnableNSECWalking          bool     `json:"enable_nsec_walking"`
+	EnableNSEC3Walking         bool     `json:"enable_nsec3_walking"`
+	EnableUDP                  bool     `json:"enable_udp"`
+	UDPPorts                   []int    `json:"udp_ports"`
+	EnableSNMPMIBWalk          bool     `json:"enable_snmp_mib_walk"`
+	SNMPCommunities            []string `json:"snmp_communities"`
+	EnableCloudBucketDiscovery bool     `json:"enable_cloud_bucket_discovery"`
+	EnableDatabaseEnumeration  bool     `json:"enable_database_enumeration"`
+	PassiveIntelSources        []string `json:"passive_intel_sources"`
+	MaxDepth                   int      `json:"max_depth"`
+	MaxPagesPerHost            int      `json:"max_pages_per_host"`
+	OutputDir                  string   `json:"output_dir"`
+}
+
+func (r engagementPlanRequest) engagementInput() config.EngagementInput {
+	return config.EngagementInput{
+		Target:                     r.Target,
+		Profile:                    r.Profile,
+		Authorization:              r.Authorization,
+		EnableDNSSECValidation:     r.EnableDNSSECValidation,
+		EnableNSECWalking:          r.EnableNSECWalking,
+		EnableNSEC3Walking:         r.EnableNSEC3Walking,
+		EnableUDP:                  r.EnableUDP,
+		UDPPorts:                   r.UDPPorts,
+		EnableSNMPMIBWalk:          r.EnableSNMPMIBWalk,
+		SNMPCommunities:            r.SNMPCommunities,
+		EnableCloudBucketDiscovery: r.EnableCloudBucketDiscovery,
+		EnableDatabaseEnumeration:  r.EnableDatabaseEnumeration,
+		PassiveIntelSources:        r.PassiveIntelSources,
+		MaxDepth:                   r.MaxDepth,
+		MaxPagesPerHost:            r.MaxPagesPerHost,
+		OutputDir:                  r.OutputDir,
+	}
+}
+
+// handleEngagementTemplates serves the curated assessment template catalog so
+// the dashboard wizard, the CLI, and the generator can never drift apart: the
+// wizard renders exactly the templates the generator accepts. It returns no
+// credentials, targets, or scope data and is safe to expose read-only.
+func (s *Server) handleEngagementTemplates(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", http.MethodGet)
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		return
+	}
+	templates := config.AvailableEngagementTemplates()
+	defaultID := "standard"
+	if len(templates) > 0 {
+		defaultID = templates[0].ID
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"count":      len(templates),
+		"templates":  templates,
+		"default_id": defaultID,
+	})
 }
 
 // handleEngagementPlan renders a downloadable YAML plan. It does not write a
@@ -630,9 +690,7 @@ func (s *Server) handleEngagementPlan(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"target, profile, and written authorization are required"}`, http.StatusBadRequest)
 		return
 	}
-	input := config.EngagementInput{
-		Target: request.Target, Profile: request.Profile, Authorization: request.Authorization,
-	}
+	input := request.engagementInput()
 	content, err := config.RenderEngagementConfig(input)
 	if err != nil {
 		http.Error(w, fmt.Sprintf(`{"error":%q}`, err.Error()), http.StatusBadRequest)

@@ -16,11 +16,11 @@ func TestEngagementConfigIsScopeLockedAndSafe(t *testing.T) {
 	if len(cfg.Scope.AllowedTargets) != 1 || len(cfg.Scan.Targets) != 1 || cfg.Scope.AllowedTargets[0] != cfg.Scan.Targets[0] {
 		t.Fatalf("generated scope is not locked: %#v %#v", cfg.Scope.AllowedTargets, cfg.Scan.Targets)
 	}
-	if cfg.ActiveTesting.Enabled || cfg.PortScan.EnableRawSYN || cfg.PortScan.EnableRawScanning || len(cfg.PortScan.DecoyIPs) != 0 {
+	if cfg.ActiveTesting.Enabled || cfg.Discovery.EnableDNSSECValidation || cfg.Discovery.EnableNSECWalking || cfg.PortScan.EnableUDP || cfg.PortScan.EnableRawSYN || cfg.PortScan.EnableRawScanning || len(cfg.PortScan.DecoyIPs) != 0 {
 		t.Fatalf("generated config must be safe enumeration only: %#v", cfg)
 	}
 	text, err := RenderEngagementConfig(input)
-	if err != nil || !strings.Contains(string(text), "allowed_targets: [\"192.168.56.0/24\"]") || !strings.Contains(string(text), "enabled: false") {
+	if err != nil || !strings.Contains(string(text), "allowed_targets: [\"192.168.56.0/24\"]") || !strings.Contains(string(text), "enable_dnssec_validation: false") || !strings.Contains(string(text), "enable_nsec_walking: false") || !strings.Contains(string(text), "enable_udp: false") || !strings.Contains(string(text), "enable_raw_scanning: false") || !strings.Contains(string(text), "enabled: false") {
 		t.Fatalf("unexpected generated YAML: %s (%v)", text, err)
 	}
 }
@@ -135,4 +135,3 @@ func TestBuildEngagementConfigAllScanTypes(t *testing.T) {
 		}
 	}
 }
-

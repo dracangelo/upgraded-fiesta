@@ -17,6 +17,11 @@ per-host concurrency. Banner and protocol responses feed service and CPE
 fingerprinting. Raw techniques require explicit configuration and platform
 privileges; connect fallback behavior remains evidence-labelled.
 
+UDP service probes include DNS, NTP, SNMP, TFTP, IKE, RPC/Portmap, NetBIOS
+Name Service, SIP, mDNS, SSDP, and RADIUS authentication/accounting. Each
+probe is sent only to an in-scope configured UDP port and requires a
+protocol-shaped response before the service is recorded.
+
 ## HTTP and TLS
 
 The HTTP pipeline supports bounded crawling, first-party JavaScript analysis,
@@ -43,6 +48,32 @@ Search, and configured offline/unauthenticated sources. Provider controls offer
 enable overrides, version pins, pacing, retry bounds, quota discovery, and
 local or explicit remote diagnostics.
 
+## Advanced enumeration
+
+The enumeration pipeline additionally provides:
+
+- **Structured SNMP MIB walking.** When `specialized.enable_snmp_mib_walk` is
+  set and an operator supplies community strings, bounded RFC 1213 and
+  HOST-RESOURCES-MIB subtrees are walked to inventory interfaces, IP and route
+  tables, ARP caches, mounted storage, installed software, and running
+  processes. Default communities are never guessed.
+- **Extended database enumeration.** Non-intrusive handshakes and version
+  extraction cover Cassandra (9042), ClickHouse (8123/9000), InfluxDB (8086),
+  Oracle TNS (1521), and MSSQL (1433) alongside MySQL, PostgreSQL, and Redis.
+- **Cloud storage discovery.** `specialized.enable_cloud_bucket_discovery`
+  derives bounded candidate names from the target domain and checks AWS S3,
+  Azure Blob, Google Cloud Storage, and DigitalOcean Spaces for anonymous
+  listing.
+- **CDN, WAF, and load-balancer fingerprinting.** Edge providers and load
+  balancers are identified passively from response headers and cookies,
+  including decoding of F5 BIG-IP persistence cookies.
+- **Web authentication and token analysis.** OIDC/OAuth and SAML metadata,
+  SSO provider identification, MFA prompt heuristics, and passive JWT checks
+  for `alg=none`, missing signatures, and missing or expired claims.
+- **Passive web misconfiguration analysis.** Captured responses are analyzed for
+  CORS misconfigurations, clickjacking exposure, and missing cookie security
+  attributes.
+
 ## Findings and prioritization
 
 Imported NVD, Nuclei, OpenVAS, and Nessus evidence can be correlated with CPEs,
@@ -54,4 +85,3 @@ recommendations are deterministic and preserve uncertainty.
 Intrusive checks require a second authorization boundary. See
 [Tier 4 active testing](tier4_active_testing.md) for technique names and the
 honest runner-status matrix.
-

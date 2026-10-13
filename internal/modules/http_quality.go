@@ -178,3 +178,126 @@ func (h *HTTP) discoverWebManifest(ctx context.Context, scanID string, root *url
 	}
 	_ = h.db.AddAsset(ctx, models.Asset{ScanID: scanID, Type: "web_manifest", Value: value, Parent: root.String(), Metadata: metadata})
 }
+
+// -----------------------------------------------------------------------------
+// Passive web misconfiguration analysis (CORS, clickjacking, cookie attributes)
+// -----------------------------------------------------------------------------
+
+// corsFinding is a single passive CORS observation derived from response
+// headers only. No preflight or cross-origin request is ever issued.
+type corsFinding struct {
+	Severity    string
+	Title       string
+	Evidence    string
+	Remediation string
+}
+
+// analyzeCORS inspects Access-Control-Allow-* response headers for the common
+// permissive combinations. It reads only evidence present in the response.
+func analyzeCORS(headers http.Header) []corsFinding {
+	allowOrigin := strings.TrimSpace(headers.Get("Access-Control-Allow-Origin"))
+	if allowOrigin == "" {
+		return nil
+	}
+	credentials := strings.EqualFold(strings.TrimSpace(headers.Get("Access-Control-Allow-Credentials")), "true")
+	var findings []corsFinding
+
+	switch {
+	case allowOrigin == "*" && credentials:
+		findings = append(findings, corsFinding{
+			Severity:    "high",
+			Title:       "CORS wildcard origin combined with credentialed access",
+			Evidence:    "Access-Control-Allow-Origin: * with Access-Control-Allow-Credentials: true",
+			Remediation: "Never return a wildcard origin when credentials are allowed; echo only a validated allow-list origin.",
+		})
+	case allowOrigin == "*":
+		findings = append(findings, corsFinding{
+			Severity:    "low",
+			Title:       "Permissive CORS wildcard origin",
+			Evidence:    "Access-Control-Allow-Origin: *",
+			Remediation: "Restrict Access-Control-Allow-Origin to trusted origins when the response carries sensitive data.",
+		})
+	case strings.EqualFold(allowOrigin, "null"):
+		findings = append(findings, corsFinding{
+			Severity:    "medium",
+			Title:       "CORS origin allows the null origin",
+			Evidence:    "Access-Control-Allow-Origin: null",
+			Remediation: "Do not reflect the literal null origin; validate the Origin header against an allow-list.",
+		})
+	}
+
+	if methods := headers.Get("Access-Control-Allow-Methods"); strings.Contains(strings.ToUpper(methods), "DELETE") || strings.Contains(strings.ToUpper(methods), "PUT") {
+		for i := range findings {
+			findings[i].Evidence += ";methods=" + cleanEvidence(methods)
+		}
+	}
+	return findings
+}
+
+// clickjackingExposure reports frames protection status. A response is not
+// considered protected when both X-Frame-Options and a CSP frame-ancestors
+// directive are absent.
+func clickjackingExposure(headers http.Header) (evidence string, exposed bool) {
+	xfo := strings.TrimSpace(headers.Get("X-Frame-Options"))
+	csp := strings.ToLower(headers.Get("Content-Security-Policy"))
+	hasFrameAncestors := strings.Contains(csp, "frame-ancestors")
+	switch {
+	case xfo != "" && hasFrameAncestors:
+		return "", false
+	case xfo != "" || hasFrameAncestors:
+		return "", false
+	case xfo == "" && !hasFrameAncestors:
+		return "Neither X-Frame-Options nor a CSP frame-ancestors directive was present", true
+	}
+	return "", false
+}
+
+// analyzeCookieAttributes reports missing or weak security attributes on a
+// single response's cookies. Secure is evaluated against the transport used.
+func analyzeCookieAttributes(secureTransport bool, cookies []*http.Cookie) []corsFinding {
+	var findings []corsFinding
+	for _, cookie := range cookies {
+		var issues []string
+		if !cookie.HttpOnly {
+			issues = append(issues, "missing HttpOnly")
+		}
+		if secureTransport && !cookie.Secure {
+			issues = append(issues, "missing Secure")
+		}
+		if cookie.SameSite == http.SameSiteDefaultMode {
+			issues = append(issues, "missing SameSite")
+		} else if cookie.SameSite == http.SameSiteNoneMode && !cookie.Secure {
+			issues = append(issues, "SameSite=None without Secure")
+		}
+		if len(issues) == 0 {
+			continue
+		}
+		severity := "low"
+		if !cookie.HttpOnly {
+			severity = "medium"
+		}
+		findings = append(findings, corsFinding{
+			Severity:    severity,
+			Title:       "Cookie missing security attributes: " + cookie.Name,
+			Evidence:    strings.Join(issues, ", "),
+			Remediation: "Set HttpOnly, Secure, and an explicit SameSite value on session and authentication cookies.",
+		})
+	}
+	return findings
+}
+
+// auditPassiveWebMisconfig records CORS, clickjacking, and cookie-attribute
+// findings from an already-captured response. It is entirely passive.
+func (h *HTTP) auditPassiveWebMisconfig(ctx context.Context, scanID, target string, resp *http.Response) {
+	for _, finding := range analyzeCORS(resp.Header) {
+		_ = h.db.AddAsset(ctx, models.Asset{ScanID: scanID, Type: "cors_configuration", Value: target, Parent: target, Metadata: cleanEvidence(finding.Evidence)})
+		_ = h.db.AddFinding(ctx, models.Finding{ScanID: scanID, Severity: finding.Severity, Confidence: "high", Verification: "observed", Asset: target, Title: finding.Title, Evidence: finding.Evidence, Remediation: finding.Remediation})
+	}
+	if evidence, exposed := clickjackingExposure(resp.Header); exposed {
+		_ = h.db.AddFinding(ctx, models.Finding{ScanID: scanID, Severity: "low", Confidence: "medium", Verification: "observed", Asset: target, Title: "Missing clickjacking protection", Evidence: evidence, Remediation: "Set X-Frame-Options: DENY or a Content-Security-Policy frame-ancestors directive."})
+	}
+	for _, finding := range analyzeCookieAttributes(strings.HasPrefix(target, "https://"), resp.Cookies()) {
+		_ = h.db.AddAsset(ctx, models.Asset{ScanID: scanID, Type: "cookie_attributes", Value: target, Parent: target, Metadata: finding.Evidence})
+		_ = h.db.AddFinding(ctx, models.Finding{ScanID: scanID, Severity: finding.Severity, Confidence: "high", Verification: "observed", Asset: target, Title: finding.Title, Evidence: finding.Evidence, Remediation: finding.Remediation})
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -444,36 +445,26 @@ func main() {
 			log.Fatal("import-report requires a scan id")
 		}
 		importFlags := flag.NewFlagSet("import-report", flag.ExitOnError)
-		tool := importFlags.String("tool", "nuclei", "nuclei, openvas, or nessus")
+		tool := importFlags.String("tool", "auto", "auto, nuclei, openvas, nessus, or sarif")
 		file := importFlags.String("file", "", "path to report file")
 		_ = importFlags.Parse(flag.Args()[2:])
 		if *file == "" {
 			log.Fatal("import-report requires -file <path>")
 		}
-		f, err := os.Open(*file)
+		data, err := os.ReadFile(*file)
 		if err != nil {
-			log.Fatalf("open report file: %v", err)
+			log.Fatalf("read report file: %v", err)
 		}
-		defer f.Close()
 		scanID := flag.Arg(1)
-		var findings []models.Finding
-		switch strings.ToLower(*tool) {
-		case "nuclei":
-			findings, err = vulnerability.ParseNucleiJSON(f, scanID)
-		case "openvas":
-			findings, err = vulnerability.ParseOpenVASXML(f, scanID)
-		case "nessus":
-			findings, err = vulnerability.ParseNessus(f, scanID)
-		default:
-			log.Fatalf("unsupported tool %q", *tool)
-		}
+		summary, err := vulnerability.IngestIntoScan(ctx, db, scanID, data, *file, vulnerability.ReportFormat(strings.ToLower(*tool)))
 		if err != nil {
-			log.Fatalf("parse report: %v", err)
+			log.Fatalf("import report: %v", err)
 		}
-		for _, finding := range findings {
-			_ = db.AddFinding(ctx, finding)
+		correlation := ""
+		if summary.Correlated {
+			correlation = ", correlation refreshed"
 		}
-		fmt.Printf("Imported %d findings from %s (%s) into scan %s\n", len(findings), *file, *tool, scanID)
+		fmt.Printf("Imported %d findings (%d duplicates skipped) from %s [%s] into scan %s%s\n", summary.Imported, summary.Duplicates, *file, summary.Format, scanID, correlation)
 	case "import-nvd":
 		importFlags := flag.NewFlagSet("import-nvd", flag.ExitOnError)
 		file := importFlags.String("file", "", "path to NVD CVE JSON feed file")
@@ -751,11 +742,26 @@ func configuredSecretsManager(cfg models.Config) (store.SecretsManager, error) {
 func runEngagementWizard(args []string) error {
 	wizardFlags := flag.NewFlagSet("engagement-wizard", flag.ContinueOnError)
 	target := wizardFlags.String("target", "", "single authorized IP, CIDR, or hostname")
-	profile := wizardFlags.String("profile", "", "quick, standard, exhaustive, or template name (web, network, api, external, cloud)")
-	templateName := wizardFlags.String("template", "", "assessment template: standard, web, network, api, external, cloud")
+	profile := wizardFlags.String("profile", "", "built-in profile or template id (see -template)")
+	templateName := wizardFlags.String("template", "", "assessment template id; omit to choose interactively")
 	authorization := wizardFlags.String("authorization", "", "written authorization reference")
 	output := wizardFlags.String("output", "configs/engagement.yaml", "new config file to create (must not exist)")
-	yes := wizardFlags.Bool("yes", false, "skip interactive confirmation prompt")
+	yes := wizardFlags.Bool("yes", false, "skip interactive prompts and confirmation")
+
+	// Advanced enumeration opt-ins. All are disabled unless explicitly selected.
+	dnssec := wizardFlags.Bool("dnssec", false, "enable resolver-only DNSSEC validation")
+	nsec := wizardFlags.Bool("nsec", false, "enable bounded NSEC walking (requires written authorization)")
+	nsec3 := wizardFlags.Bool("nsec3", false, "enable bounded NSEC3 walking (requires written authorization)")
+	udp := wizardFlags.Bool("udp", false, "enable UDP service probes on authorized services")
+	udpPorts := wizardFlags.String("udp-ports", "", "comma-separated UDP ports (defaults to a safe set)")
+	snmpMIB := wizardFlags.Bool("snmp-mib-walk", false, "enable bounded SNMP MIB walking")
+	snmpCommunities := wizardFlags.String("snmp-communities", "", "comma-separated authorized SNMP community strings")
+	cloudBuckets := wizardFlags.Bool("cloud-buckets", false, "enable cloud storage bucket candidate discovery")
+	databaseEnum := wizardFlags.Bool("database-enum", false, "enable non-intrusive database enumeration")
+	passiveSources := wizardFlags.String("passive-sources", "", "comma-separated approved passive-intelligence sources")
+	maxDepth := wizardFlags.Int("max-depth", 0, "HTTP crawl depth override (0 keeps the profile default)")
+	maxPages := wizardFlags.Int("max-pages", 0, "HTTP max pages per host override (0 keeps the profile default)")
+	reportDir := wizardFlags.String("report-dir", "", "reporting output directory override")
 	if err := wizardFlags.Parse(args); err != nil {
 		return err
 	}
@@ -772,46 +778,84 @@ func runEngagementWizard(args []string) error {
 		}
 		return strings.TrimSpace(value), nil
 	}
+	promptBool := func(label string, current bool) bool {
+		if *yes {
+			return current
+		}
+		fmt.Fprintf(os.Stderr, "%s [y/N]: ", label)
+		value, _ := reader.ReadString('\n')
+		switch strings.ToLower(strings.TrimSpace(value)) {
+		case "y", "yes":
+			return true
+		default:
+			return current
+		}
+	}
 
 	var err error
 	if *target, err = prompt("Authorized IP, CIDR, or hostname: ", *target); err != nil {
 		return fmt.Errorf("read target: %w", err)
 	}
 
-	// Template selection if neither profile nor template is specified
+	// Template selection if neither profile nor template is specified.
 	if strings.TrimSpace(*profile) == "" && strings.TrimSpace(*templateName) == "" {
 		templates := config.AvailableEngagementTemplates()
 		fmt.Println("\nAvailable Assessment Templates:")
 		for i, tmpl := range templates {
-			fmt.Printf("  [%d] %-10s - %s (%s)\n", i+1, tmpl.ID, tmpl.Name, tmpl.Description)
+			fmt.Printf("  [%d] %-16s - %s\n", i+1, tmpl.ID, tmpl.Name)
+			fmt.Printf("        %s\n", tmpl.Description)
 		}
-		selectedTemplate, _ := prompt(fmt.Sprintf("Select template [1-%d, default standard]: ", len(templates)), "")
-		switch strings.TrimSpace(selectedTemplate) {
-		case "1", "standard":
-			*profile = "standard"
-		case "2", "web":
-			*profile = "web_application"
-		case "3", "network":
-			*profile = "internal_network"
-		case "4", "api":
-			*profile = "api_assessment"
-		case "5", "external":
-			*profile = "external_infrastructure"
-		case "6", "cloud":
-			*profile = "cloud_infrastructure"
-		case "7", "all", "all_scan_types":
-			*profile = "exhaustive"
-		case "":
-			*profile = "standard"
-		default:
-			*profile = selectedTemplate
-		}
+		selected, _ := prompt(fmt.Sprintf("Select template [1-%d, default standard]: ", len(templates)), "")
+		*profile = resolveTemplateSelection(templates, strings.TrimSpace(selected))
 	} else if strings.TrimSpace(*templateName) != "" {
-		*profile = *templateName
+		if template, ok := config.EngagementTemplateByID(*templateName); ok {
+			*profile = template.Profile
+			fmt.Printf("Selected template: %s (%s)\n", template.Name, template.ID)
+			if len(template.RecommendedOptIns) > 0 {
+				fmt.Printf("  Recommended opt-ins: %s\n", strings.Join(template.RecommendedOptIns, "; "))
+			}
+		} else {
+			*profile = *templateName
+		}
 	}
 
 	if *authorization, err = prompt("Written authorization reference: ", *authorization); err != nil {
 		return fmt.Errorf("read authorization reference: %w", err)
+	}
+
+	// Interactive advanced opt-in selection when flags were not supplied.
+	input := config.EngagementInput{
+		Target: *target, Profile: *profile, Authorization: *authorization,
+		EnableDNSSECValidation: *dnssec, EnableNSECWalking: *nsec, EnableNSEC3Walking: *nsec3,
+		EnableUDP: *udp, UDPPorts: parsePortCSV(*udpPorts),
+		EnableSNMPMIBWalk: *snmpMIB, SNMPCommunities: splitCSV(*snmpCommunities),
+		EnableCloudBucketDiscovery: *cloudBuckets, EnableDatabaseEnumeration: *databaseEnum,
+		PassiveIntelSources: splitCSV(*passiveSources),
+		MaxDepth:            *maxDepth, MaxPagesPerHost: *maxPages, OutputDir: strings.TrimSpace(*reportDir),
+	}
+	if !*yes {
+		configure := promptBool("\nConfigure advanced enumeration opt-ins (all optional)", false)
+		if configure {
+			input.EnableDNSSECValidation = promptBool("  Enable resolver-only DNSSEC validation", input.EnableDNSSECValidation)
+			input.EnableNSECWalking = promptBool("  Enable bounded NSEC walking", input.EnableNSECWalking)
+			input.EnableNSEC3Walking = promptBool("  Enable bounded NSEC3 walking", input.EnableNSEC3Walking)
+			input.EnableUDP = promptBool("  Enable UDP service probes", input.EnableUDP)
+			input.EnableSNMPMIBWalk = promptBool("  Enable SNMP MIB walking", input.EnableSNMPMIBWalk)
+			input.EnableCloudBucketDiscovery = promptBool("  Enable cloud storage bucket discovery", input.EnableCloudBucketDiscovery)
+			input.EnableDatabaseEnumeration = promptBool("  Enable non-intrusive database enumeration", input.EnableDatabaseEnumeration)
+			if input.EnableUDP && len(input.UDPPorts) == 0 {
+				entered, _ := prompt("    UDP ports (comma-separated, blank for defaults): ", "")
+				input.UDPPorts = parsePortCSV(entered)
+			}
+			if input.EnableSNMPMIBWalk && len(input.SNMPCommunities) == 0 {
+				entered, _ := prompt("    Authorized SNMP communities (comma-separated): ", "")
+				input.SNMPCommunities = splitCSV(entered)
+			}
+			if len(input.PassiveIntelSources) == 0 {
+				entered, _ := prompt("    Approved passive-intelligence sources (comma-separated, blank to skip): ", "")
+				input.PassiveIntelSources = splitCSV(entered)
+			}
+		}
 	}
 
 	if !*yes {
@@ -824,10 +868,6 @@ func runEngagementWizard(args []string) error {
 			}
 			*output = trimmed
 		}
-	}
-
-	input := config.EngagementInput{
-		Target: *target, Profile: *profile, Authorization: *authorization,
 	}
 
 	// 1. Run Dependency Checks
@@ -858,13 +898,21 @@ func runEngagementWizard(args []string) error {
 	fmt.Printf("  Target:              %s\n", preview.Target)
 	fmt.Printf("  Authorized Scope:    %s\n", strings.Join(preview.Scope, ", "))
 	fmt.Printf("  Authorization Ref:   %s\n", preview.Authorization)
-	fmt.Printf("  Assessment Profile:  %s\n", preview.Profile)
+	fmt.Printf("  Assessment Profile:  %s (%s)\n", preview.Profile, preview.ProfileName)
 	fmt.Printf("  Active Modules:      %s\n", strings.Join(preview.EnabledModules, ", "))
 	fmt.Printf("  Concurrency:         %d workers\n", preview.Concurrency)
 	fmt.Printf("  Rate Limit:          %d ms/target\n", preview.RateLimitPerTarget)
+	fmt.Println("\n--- ADVANCED ENUMERATION OPT-INS ---")
+	for _, optIn := range preview.OptIns {
+		state := "disabled"
+		if optIn.Enabled {
+			state = "ENABLED"
+		}
+		fmt.Printf("  [%-8s] %-26s %s\n", state, optIn.Name, optIn.Description)
+	}
 	fmt.Println("\n--- WORKLOAD ESTIMATES ---")
 	fmt.Printf("  Estimated Hosts:     %d\n", preview.EstimatedHosts)
-	fmt.Printf("  Estimated Probes:    %d port checks\n", preview.EstimatedPortProbes)
+	fmt.Printf("  Estimated Probes:    %d port checks (%d ports/host)\n", preview.EstimatedPortProbes, preview.PortsScanned)
 	fmt.Printf("  Estimated Duration:  %s\n", preview.EstimatedDuration)
 	fmt.Println("\n--- SAFETY BOUNDS ---")
 	for _, g := range preview.SafetyGuarantees {
@@ -890,6 +938,44 @@ func runEngagementWizard(args []string) error {
 	fmt.Printf("\n[SUCCESS] Created private, scope-locked engagement config: %s\n", *output)
 	fmt.Printf("Review it, then run: make validate-config CONFIG=%s\n", *output)
 	return nil
+}
+
+// resolveTemplateSelection maps a numeric menu choice or template id to a
+// profile name, defaulting to standard.
+func resolveTemplateSelection(templates []config.EngagementTemplate, selection string) string {
+	if selection == "" {
+		return "standard"
+	}
+	if index, err := strconv.Atoi(selection); err == nil {
+		if index >= 1 && index <= len(templates) {
+			return templates[index-1].Profile
+		}
+		return "standard"
+	}
+	if template, ok := config.EngagementTemplateByID(selection); ok {
+		return template.Profile
+	}
+	return selection
+}
+
+func splitCSV(value string) []string {
+	var out []string
+	for _, item := range strings.Split(value, ",") {
+		if trimmed := strings.TrimSpace(item); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
+}
+
+func parsePortCSV(value string) []int {
+	var out []int
+	for _, item := range strings.Split(value, ",") {
+		if port, err := strconv.Atoi(strings.TrimSpace(item)); err == nil && port >= 1 && port <= 65535 {
+			out = append(out, port)
+		}
+	}
+	return out
 }
 
 func parseAPITokens(value string) (map[string]string, error) {
@@ -948,7 +1034,9 @@ USAGE:
 WORKFLOW COMMANDS:
 
   1. First-Run & Engagement Setup:
-     enumscan engagement-wizard [-target ip|cidr|host] [-template standard|web|network|api|external|cloud] [-authorization ref] [-output configs/engagement.yaml] [-yes]
+     enumscan engagement-wizard [-target ip|cidr|host] [-template <id>] [-authorization ref] [-output configs/engagement.yaml] [-yes]
+       templates: quick, standard, web, network, api, external, cloud, active_directory, kubernetes, bug_bounty, compliance, passive, all
+       opt-ins:   [-dnssec] [-nsec] [-nsec3] [-udp] [-udp-ports 53,123] [-snmp-mib-walk] [-snmp-communities c1,c2] [-cloud-buckets] [-database-enum] [-passive-sources src1,src2] [-max-depth n] [-max-pages n] [-report-dir dir]
      enumscan [-config config.yaml] init-db
      enumscan capabilities [-format text|json|markdown]
      enumscan [-config config.yaml] validate-config [-format text|json]
@@ -997,8 +1085,12 @@ WORKFLOW COMMANDS:
      enumscan [-config config.yaml] tui
 
 EXAMPLES:
-  # 1. Guided first-run engagement setup:
+  # 1. Guided first-run engagement setup (safe defaults, interactive):
   enumscan engagement-wizard -target 192.168.1.0/24 -template network -authorization AUTH-2026-001 -output configs/corp.yaml -yes
+
+  # 1b. Guided setup with reviewed advanced opt-ins:
+  enumscan engagement-wizard -target 192.168.1.0/24 -template network -authorization AUTH-2026-001 \
+    -udp -udp-ports 53,123,161 -snmp-mib-walk -snmp-communities REPLACE_COMMUNITY -yes
 
   # 2. Run scan and view in interactive TUI:
   enumscan -config configs/corp.yaml run scan-01

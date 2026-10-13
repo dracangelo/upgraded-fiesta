@@ -272,9 +272,32 @@
   .dialog-card input { width: 100%; }
   .dialog-card select { width: 100%; }
   .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
-  .engagement-wizard { max-width: 600px; }
+  .engagement-wizard { max-width: 620px; max-height: 88vh; overflow-y: auto; }
   .engagement-wizard label:not(:first-of-type) { margin-top: 14px; }
   .dialog-error { margin-top: 14px; color: var(--rust); font-weight: 600; }
+
+  .engagement-template {
+    margin-top: 12px; padding: 12px; border: 1px solid var(--grid);
+    border-left: 2px solid var(--brass-soft); border-radius: 4px; background: var(--panel-2);
+  }
+  .engagement-focus { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+
+  .engagement-advanced {
+    margin: 16px 0 0; padding: 14px; border: 1px solid var(--grid);
+    border-radius: 6px; background: var(--panel-2);
+  }
+  .engagement-advanced legend {
+    padding: 0 6px; color: var(--muted);
+    font-family: var(--font-mono); font-size: 10px;
+    letter-spacing: 0.1em; text-transform: uppercase;
+  }
+  .engagement-option {
+    display: flex; align-items: flex-start; gap: 10px;
+    margin-bottom: 10px; color: var(--muted); cursor: pointer;
+  }
+  .engagement-option input { width: auto; margin: 3px 0 0; }
+  .engagement-option b { color: var(--parchment); font-weight: 500; }
+  .engagement-inline { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 
   .avatar {
     width: 30px; height: 30px;

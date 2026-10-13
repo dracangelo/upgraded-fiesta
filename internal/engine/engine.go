@@ -105,7 +105,7 @@ func (e Engine) Run(ctx context.Context, scanID string) error {
 	if config.ModuleEnabled(cfg, config.ModuleService) {
 		queue.Register(modules.NewServiceFingerprint(e.db, guard))
 		queue.Register(modules.NewKerberosADFingerprint(e.db, guard))
-		queue.Register(modules.NewSNMPWalkFingerprint(e.db, guard))
+		queue.Register(modules.NewSNMPWalkFingerprintWithConfig(e.db, guard, cfg.Specialized))
 		queue.Register(modules.NewOSStackFingerprint(e.db, guard))
 		queue.Register(modules.NewTLSFingerprinter(e.db, guard))
 	}
@@ -135,6 +135,9 @@ func (e Engine) Run(ctx context.Context, scanID string) error {
 	}
 	if config.ModuleEnabled(cfg, config.ModuleSpecialized) {
 		queue.Register(modules.NewSpecialized(e.db, guard, cfg.Specialized))
+		if cfg.Specialized.EnableDatabase || cfg.Specialized.EnableProtocolEnumeration {
+			queue.Register(modules.NewRichProtocolScanner(e.db, guard))
+		}
 	}
 	if config.ModuleEnabled(cfg, config.ModulePassiveIntel) && cfg.PassiveIntel.Enabled {
 		queue.Register(modules.NewPassiveIntel(e.db, guard, cfg.PassiveIntel))

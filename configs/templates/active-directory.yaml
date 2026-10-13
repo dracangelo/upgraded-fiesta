@@ -1,27 +1,161 @@
-# Unauthenticated AD endpoint discovery; no Kerberos attacks or credential use.
+# ==============================================================================
+# ENUMSCAN ACTIVE DIRECTORY TEMPLATE  (wizard id: active_directory)
+# ==============================================================================
+# Unauthenticated Active Directory endpoint discovery: DC location, LDAP/LDAPS
+# and Global Catalog rootDSE metadata, Kerberos/SMB service fingerprinting, and
+# host inventory across the domain network. No credential is used and no
+# Kerberos attack, ACL audit, or share write is attempted.
+#
+# SAFETY POSTURE:
+#   - Safe, unauthenticated enumeration only; active testing stays disabled.
+#   - Kerberos roasting, LAPS/ACL audits, and SMB permission audits are Tier 4
+#     active techniques and can never be enabled from this template.
+#   - Scope is locked to allowed_targets; UDP/Kerberos probes stay off by default
+#     because they are easily mistaken for authentication traffic.
+#   - SNMP stays disabled; only an authorized community may be added.
+#
+# WIZARD EQUIVALENT:
+#   enumscan engagement-wizard -template active_directory -target <target> -authorization <ref> -yes
+#
+# USAGE:
+#   1. cp configs/templates/active-directory.yaml configs/my-ad-scan.yaml
+#   2. Replace every REPLACE_ value (and the database path) before use.
+#   3. make validate-config CONFIG=configs/my-ad-scan.yaml
+#   4. make scan CONFIG=configs/my-ad-scan.yaml SCAN_ID=ad-01
+# ==============================================================================
+
 database:
+  driver: "sqlite"
   path: "data/REPLACE_ad.sqlite"
+  # OPT-IN: uncomment for encrypted-at-rest evidence storage.
+  # encryption_key_env: "ENUMSCAN_DATASTORE_KEY"
+
 scope:
   allowed_targets: ["REPLACE_WITH_AUTHORIZED_TARGET"]
   authorization: "REPLACE_WITH_WRITTEN_AUTHORIZATION_REFERENCE"
+
+active_testing:
+  enabled: false
+  authorization_expires: ""
+  operator: ""
+  acknowledgement_env: ""
+  allowed_techniques: []
+  max_requests_per_host: 25
+  max_concurrency: 1
+  minimum_request_delay_ms: 500
+
 scheduler:
   concurrency: 2
+  enable_adaptive_workers: false
   min_concurrency: 1
   global_rate_limit_ms: 500
   per_target_rate_limit_ms: 1000
   module_timeout_ms: 30000
+
 discovery:
   cidr_max_hosts: 512
   enable_dns_discovery: true
   enable_dns_records: true
+  enable_dnssec_validation: false
+  enable_nsec_walking: false
+  enable_nsec3_walking: false
+  nsec_walk_max_records: 16
   enable_reverse_dns: true
+  enable_wildcard_dns: false
+  enable_rdap: false
+  enable_icmp_sweep: false
   enable_tcp_host_probes: true
   tcp_probe_ports: [88, 389, 636, 3268]
+  # OPT-IN: UDP probes (including Kerberos 88/udp) read as authentication traffic
+  # to defenders, so leave them off unless the engagement explicitly allows it.
+  enable_udp_live_probes: false
+  udp_probe_ports: [53, 88, 123]
+  passive_dns_files: []
+  certificate_transparency_files: []
+  passive_capture_files: []
+  historical_url_files: []
+
+portscan:
+  profile: "active_directory"
+  tcp_ports: [53, 88, 135, 139, 389, 445, 464, 636, 3268, 3269, 5985, 9389]
+  udp_ports: []
+  enable_tcp: true
+  enable_udp: false
+  enable_banner: true
+  enable_raw_syn: false
+  enable_raw_scanning: false
+  raw_techniques: [] # Authorized values: FIN, NULL, XMAS, ACK. Requires raw sockets.
+  max_concurrent_ports: 4
+  record_closed_ports: false
+  base_timeout_ms: 1000
+  max_timeout_ms: 3000
+
+http:
+  max_depth: 1
+  max_pages_per_host: 25
+  enable_tls: true
+  enable_crawler: true
+  enable_js_analysis: false
+  enable_api_discovery: false
+  enable_screenshots: false
+  screenshot_renderer: ""
+  screenshot_renderer_args: []
+  screenshot_output_dir: ""
+  max_screenshots_per_scan: 25
+  enable_directory_api: false
+  max_directory_paths: 20
+  directory_wordlist: []
+  api_paths: ["/healthz", "/metrics"]
+  enable_secret_intelligence: false
+  enable_web_manifest: true
+  enable_redirect_tracking: true
+  enable_method_enumeration: false
+  enable_source_map_analysis: false
+  enable_cookie_jar: false
+  enable_authenticated_crawling: false
+  auth_cookie_env: ""
+  enable_http3: false
+  enable_grpc_reflection: false
+  grpc_reflection_ports: []
+
 specialized:
   enable_protocol_enumeration: true
   enable_smb: true
   enable_ldap: true
+  enable_snmp: false
+  enable_snmp_mib_walk: false
+  enable_cloud: false
+  enable_cloud_bucket_discovery: false
+  enable_container: false
+  enable_database: false
+  snmp_communities: []
+
+passive_intel:
+  enabled: false
+  sources: []
+  provider_controls: []
+  provider_versions: []
+  enable_quota_discovery: false
+  enable_update_checks: false
+  provider_min_interval_ms: 1000
+  max_retry_after_ms: 30000
+
 scan:
   profile: "active_directory"
   targets: ["REPLACE_WITH_AUTHORIZED_TARGET"]
+  ports: []
 
+reporting:
+  output_dir: "reports"
+  local_llm_url: ""
+  local_llm_model: ""
+  local_llm_timeout_ms: 30000
+
+notifications:
+  enable_scan_completed_webhook: false
+  webhook_url: ""
+
+monitoring:
+  enabled: false
+  interval_minutes: 60
+  max_runs: 1

@@ -18,8 +18,12 @@ const result = await build({
   legalComments: "none",
 });
 const bundle = new TextDecoder().decode(result.outputFiles[0].contents).replaceAll("</script", "<\\/script");
+// Insert through replacer *functions*. A string replacement interprets `$&`,
+// `$$`, `$'`, and `` $` `` as replacement patterns, and a minified bundle
+// contains those sequences (for example `$$typeof` and `$&&`), which silently
+// corrupts the emitted script or the CSS.
 const html = htmlTemplate
-  .replace("<!-- ENUMSCAN_STYLE -->", `<style>${css}</style>`)
-  .replace("<!-- ENUMSCAN_SCRIPT -->", `<script>${bundle}</script>`);
+  .replace("<!-- ENUMSCAN_STYLE -->", () => `<style>${css}</style>`)
+  .replace("<!-- ENUMSCAN_SCRIPT -->", () => `<script>${bundle}</script>`);
 await writeFile(outputPath, html, { encoding: "utf8", mode: 0o644 });
 console.log(`Built ${outputPath}`);

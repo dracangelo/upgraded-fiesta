@@ -18,13 +18,14 @@ func Default() models.Config {
 		Database:  models.DatabaseConfig{Path: "data/enumscan.sqlite", Driver: "sqlite", PostgresMaxOpenConns: 16, PostgresMaxIdleConns: 4},
 		Scheduler: models.SchedulerConfig{Concurrency: 1, MinConcurrency: 1, GlobalRateLimitMS: 500, PerTargetRateLimitMS: 1000, ModuleTimeoutMS: 10000},
 		Discovery: models.DiscoveryConfig{
-			CIDRMaxHosts:      64,
-			TCPProbePorts:     []int{80, 443},
-			UDPProbePorts:     []int{53, 123},
-			SNMPCommunities:   []string{},
-			SNMPProbePorts:    []int{161},
-			CaptureInterface:  "any",
-			CaptureDurationMS: 1000,
+			CIDRMaxHosts:       64,
+			NSECWalkMaxRecords: 16,
+			TCPProbePorts:      []int{80, 443},
+			UDPProbePorts:      []int{53, 123},
+			SNMPCommunities:    []string{},
+			SNMPProbePorts:     []int{161},
+			CaptureInterface:   "any",
+			CaptureDurationMS:  1000,
 		},
 		PortScan: models.PortScanConfig{Profile: "quick", EnableTCP: false, EnableUDP: false, EnableBanner: false, MaxConcurrentPorts: 4, BaseTimeoutMS: 750, MaxTimeoutMS: 3000},
 		Scope:    models.ScopeConfig{AllowedTargets: []string{"127.0.0.1", "localhost"}},
@@ -453,6 +454,30 @@ func assign(cfg *models.Config, section, key, value string) error {
 			return err
 		}
 		cfg.Discovery.EnableDNSRecords = enabled
+	case "discovery.enable_dnssec_validation":
+		enabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return err
+		}
+		cfg.Discovery.EnableDNSSECValidation = enabled
+	case "discovery.enable_nsec_walking":
+		enabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return err
+		}
+		cfg.Discovery.EnableNSECWalking = enabled
+	case "discovery.enable_nsec3_walking":
+		enabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return err
+		}
+		cfg.Discovery.EnableNSEC3Walking = enabled
+	case "discovery.nsec_walk_max_records":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 || n > 128 {
+			return fmt.Errorf("nsec_walk_max_records must be between 1 and 128")
+		}
+		cfg.Discovery.NSECWalkMaxRecords = n
 	case "discovery.enable_reverse_dns":
 		enabled, err := strconv.ParseBool(value)
 		if err != nil {
@@ -805,6 +830,18 @@ func assign(cfg *models.Config, section, key, value string) error {
 			return err
 		}
 		cfg.Specialized.EnableProtocolEnumeration = enabled
+	case "specialized.enable_snmp_mib_walk":
+		enabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return err
+		}
+		cfg.Specialized.EnableSNMPMIBWalk = enabled
+	case "specialized.enable_cloud_bucket_discovery":
+		enabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return err
+		}
+		cfg.Specialized.EnableCloudBucketDiscovery = enabled
 	case "specialized.snmp_communities":
 		cfg.Specialized.SNMPCommunities = parseList(value)
 	case "passive_intel.enabled":

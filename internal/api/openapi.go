@@ -43,6 +43,15 @@ func OpenAPIv1Spec() map[string]any {
 					},
 				},
 			},
+			"/api/v1/engagement/templates": map[string]any{
+				"get": map[string]any{
+					"summary":     "List the curated assessment templates the wizard and generator share",
+					"operationId": "listEngagementTemplates",
+					"responses": map[string]any{
+						"200": map[string]any{"description": "Template catalog with profile, focus areas, and recommended opt-ins"},
+					},
+				},
+			},
 			"/api/v1/engagement/plan": map[string]any{
 				"post": map[string]any{
 					"summary":     "Generate and preview a scope-locked safe engagement configuration",
@@ -52,13 +61,28 @@ func OpenAPIv1Spec() map[string]any {
 						"content": map[string]any{
 							"application/json": map[string]any{
 								"schema": map[string]any{
-									"type": "object",
+									"type":     "object",
 									"required": []string{"target", "authorization"},
 									"properties": map[string]any{
 										"target":        map[string]any{"type": "string"},
-										"profile":       map[string]any{"type": "string"},
+										"profile":       map[string]any{"type": "string", "description": "Built-in profile or engagement template id."},
 										"authorization": map[string]any{"type": "string"},
 										"filename":      map[string]any{"type": "string"},
+										// Advanced enumeration opt-ins. All default to disabled and
+										// never enable active testing or credential use.
+										"enable_dnssec_validation":      map[string]any{"type": "boolean"},
+										"enable_nsec_walking":           map[string]any{"type": "boolean"},
+										"enable_nsec3_walking":          map[string]any{"type": "boolean"},
+										"enable_udp":                    map[string]any{"type": "boolean"},
+										"udp_ports":                     map[string]any{"type": "array", "items": map[string]any{"type": "integer"}},
+										"enable_snmp_mib_walk":          map[string]any{"type": "boolean"},
+										"snmp_communities":              map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+										"enable_cloud_bucket_discovery": map[string]any{"type": "boolean"},
+										"enable_database_enumeration":   map[string]any{"type": "boolean"},
+										"passive_intel_sources":         map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+										"max_depth":                     map[string]any{"type": "integer"},
+										"max_pages_per_host":            map[string]any{"type": "integer"},
+										"output_dir":                    map[string]any{"type": "string"},
 									},
 								},
 							},

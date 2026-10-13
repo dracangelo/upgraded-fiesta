@@ -47,6 +47,11 @@ discovery:
   cidr_max_hosts: 128
   enable_dns_discovery: true
   enable_dns_records: true
+  # Advanced DNS collection is opt-in even in this profile.
+  enable_dnssec_validation: false
+  enable_nsec_walking: false
+  enable_nsec3_walking: false
+  nsec_walk_max_records: 16
   enable_reverse_dns: true
   enable_wildcard_dns: true
   enable_rdap: true
@@ -69,6 +74,7 @@ portscan:
   enable_banner: true
   enable_raw_syn: false
   enable_raw_scanning: false
+  raw_techniques: [] # Authorized values: FIN, NULL, XMAS, ACK.
   max_concurrent_ports: 32
   record_closed_ports: false
   base_timeout_ms: 1000
@@ -107,7 +113,9 @@ specialized:
   enable_smb: true
   enable_ldap: true
   enable_snmp: true
+  enable_snmp_mib_walk: true
   enable_cloud: true
+  enable_cloud_bucket_discovery: true
   enable_container: true
   enable_database: true
   snmp_communities: ["public", "private"]

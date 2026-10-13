@@ -14,6 +14,7 @@ const MAX_RENDERED_ROWS = 500;
     const [statusMsg, setStatusMsg] = useState('Scope verified');
 	const [saveQueryOpen, setSaveQueryOpen] = useState(false);
     const [engagementWizardOpen, setEngagementWizardOpen] = useState(false);
+    const [engagementTemplates, setEngagementTemplates] = useState([]);
     const [theme, setTheme] = useState(localStorage.enumscanTheme || 'dark');
 
     const [health, setHealth] = useState({ status: 'unknown' });
@@ -50,6 +51,18 @@ const MAX_RENDERED_ROWS = 500;
       document.body.className = theme === 'light' ? 'light-theme' : '';
       localStorage.enumscanTheme = theme;
     }, [theme]);
+
+    // The engagement wizard renders whatever the backend catalog advertises, so
+    // the wizard and the generator cannot drift apart. A failure here is not
+    // fatal: the wizard falls back to its built-in profile list.
+    useEffect(() => {
+      let cancelled = false;
+      fetch('/api/v1/engagement/templates')
+        .then(res => res.ok ? res.json() : null)
+        .then(payload => { if (!cancelled && payload) setEngagementTemplates(asList(payload.templates)); })
+        .catch(() => {});
+      return () => { cancelled = true; };
+    }, []);
 
     const fetchData = async () => {
       try {
@@ -973,7 +986,7 @@ const MAX_RENDERED_ROWS = 500;
 
         </main>
 		{saveQueryOpen && <SaveQueryDialog initialName={searchQueryStr} onCancel={() => setSaveQueryOpen(false)} onSave={handleSaveQuery} />}
-        {engagementWizardOpen && <EngagementWizardDialog initialTarget={targetInput} initialProfile={profileInput} onCancel={() => setEngagementWizardOpen(false)} onGenerate={handleGenerateEngagement} />}
+        {engagementWizardOpen && <EngagementWizardDialog initialTarget={targetInput} initialProfile={profileInput} templates={engagementTemplates} onCancel={() => setEngagementWizardOpen(false)} onGenerate={handleGenerateEngagement} />}
       </div>
     );
   }

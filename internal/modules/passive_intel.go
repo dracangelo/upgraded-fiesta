@@ -541,26 +541,45 @@ func cpeVendorProduct(value string) (string, string, bool) {
 	return vendor, product, true
 }
 
+// publicBucketProviders lists the read-only, unauthenticated listing endpoints
+// checked for each candidate name across the major object-storage vendors.
+var publicBucketProviders = []struct {
+	name string
+	url  func(bucket string) string
+}{
+	{"aws_s3", func(bucket string) string { return "https://" + bucket + ".s3.amazonaws.com" }},
+	{"azure_blob", func(bucket string) string { return "https://" + bucket + ".blob.core.windows.net/?comp=list" }},
+	{"gcp_storage", func(bucket string) string { return "https://storage.googleapis.com/" + bucket }},
+}
+
 func (m *PassiveIntel) discoverPublicBuckets(ctx context.Context, scanID, host string) {
 	for _, bucket := range bucketCandidates(host) {
-		if err := m.waitForProvider(ctx, "bucket"); err != nil {
-			return
-		}
-		target := "https://" + bucket + ".s3.amazonaws.com"
-		req, err := http.NewRequestWithContext(ctx, http.MethodHead, target, nil)
-		if err != nil {
-			continue
-		}
-		resp, err := m.client.Do(req)
-		if err != nil {
-			continue
-		}
-		_ = resp.Body.Close()
-		// S3 returns 200 for listable buckets and 403 for existing private
-		// buckets. Only the former is reported as public.
-		if resp.StatusCode == http.StatusOK {
-			_ = m.db.AddAsset(ctx, models.Asset{ScanID: scanID, Type: "public_bucket", Value: target, Parent: host, Metadata: "provider=aws_s3;status=200"})
-			_ = m.db.AddFinding(ctx, models.Finding{ScanID: scanID, Severity: "medium", Confidence: "high", Asset: target, Title: "Public cloud bucket discovered", Evidence: "Unauthenticated bucket listing endpoint returned HTTP 200.", Remediation: "Review bucket policy and public-access-block settings."})
+		for _, provider := range publicBucketProviders {
+			if err := m.waitForProvider(ctx, "bucket"); err != nil {
+				return
+			}
+			target := provider.url(bucket)
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+			if err != nil {
+				continue
+			}
+			resp, err := m.client.Do(req)
+			if err != nil {
+				continue
+			}
+			// Drain a bounded amount so the connection can be reused, without
+			// reading an unbounded object listing.
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1024))
+			_ = resp.Body.Close()
+			// Vendors return 200 for anonymously listable storage, 403/404 for
+			// private or absent buckets. Only an authenticated-free listing is
+			// reported as public.
+			if resp.StatusCode != http.StatusOK {
+				continue
+			}
+			metadata := fmt.Sprintf("provider=%s;status=200;bucket=%s;verification=observed", provider.name, bucket)
+			_ = m.db.AddAsset(ctx, models.Asset{ScanID: scanID, Type: "public_bucket", Value: target, Parent: host, Metadata: metadata})
+			_ = m.db.AddFinding(ctx, models.Finding{ScanID: scanID, Severity: "medium", Confidence: "high", Verification: "observed", Asset: target, Title: "Public cloud storage bucket discovered", Evidence: metadata, Remediation: "Review bucket/container policy and public-access-block settings."})
 		}
 	}
 }
@@ -586,19 +605,49 @@ func addQuery(raw, key, value string) string {
 	return parsed.String()
 }
 
+const maxBucketCandidates = 24
+
+// bucketCandidates derives a bounded, deduplicated set of plausible cloud
+// storage names from a domain. The organization label is returned first so
+// callers can short-circuit on the most likely name. Names are derived only
+// from the target domain and common object-store naming conventions; no
+// unrelated organization names are invented.
 func bucketCandidates(host string) []string {
-	labels := strings.Split(strings.ToLower(host), ".")
+	host = strings.ToLower(strings.TrimSpace(host))
+	labels := strings.Split(host, ".")
 	if len(labels) < 2 {
 		return nil
 	}
+	primary := labels[0]
 	base := strings.Join(labels[:len(labels)-1], "-")
 	if len(labels) > 2 {
 		base = strings.Join(labels[:len(labels)-2], "-")
 	}
-	if len(base) < 3 || len(base) > 63 {
+
+	candidates := make([]string, 0, maxBucketCandidates)
+	seen := map[string]bool{}
+	add := func(name string) {
+		name = strings.Trim(name, "-_.")
+		if len(name) < 3 || len(name) > 63 || seen[name] || len(candidates) >= maxBucketCandidates {
+			return
+		}
+		seen[name] = true
+		candidates = append(candidates, name)
+	}
+
+	add(primary)
+	add(base)
+	add(strings.ReplaceAll(host, ".", "-"))
+	for _, suffix := range []string{"backup", "backups", "assets", "media", "static", "public", "data", "logs", "files", "uploads", "archive", "www"} {
+		add(base + "-" + suffix)
+		if primary != base {
+			add(primary + "-" + suffix)
+		}
+	}
+	if len(candidates) == 0 {
 		return nil
 	}
-	return []string{base, strings.ReplaceAll(host, ".", "-")}
+	return candidates
 }
 
 var passiveURLPattern = regexp.MustCompile(`https?://[^\s"'<>\\]+`)

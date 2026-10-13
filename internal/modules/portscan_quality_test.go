@@ -35,7 +35,7 @@ func TestTCPStateClassification(t *testing.T) {
 }
 
 func TestUDPServiceProbeValidation(t *testing.T) {
-	if len(udpProbe(69)) == 0 || len(udpProbe(5060)) == 0 || len(udpProbe(5353)) == 0 || udpProbeName(1812) != "radius_access_request" {
+	if len(udpProbe(69)) == 0 || len(udpProbe(5060)) == 0 || len(udpProbe(5353)) == 0 || len(udpProbe(1813)) == 0 || udpProbeName(1812) != "radius_access_request" || udpProbeName(1813) != "radius_accounting_request" {
 		t.Fatal("expected configured UDP service probes")
 	}
 	if !validUDPResponse(69, []byte{0, 3, 0, 1}) || !validUDPResponse(5060, []byte("SIP/2.0 200 OK")) || validUDPResponse(123, []byte{1, 2}) {

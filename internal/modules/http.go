@@ -110,6 +110,8 @@ func (h *HTTP) Handle(ctx context.Context, event models.Event) ([]models.Event, 
 	_ = h.db.AddAsset(ctx, models.Asset{ScanID: event.ScanID, Type: "url", Value: event.Target, Metadata: meta})
 	h.recordResponseProfile(ctx, event.ScanID, event.Target, resp, len(bodyBytes), time.Since(started))
 	h.auditSecurityHeaders(ctx, event.ScanID, event.Target, resp)
+	h.auditPassiveWebMisconfig(ctx, event.ScanID, event.Target, resp)
+	h.recordInfrastructureFingerprint(ctx, event.ScanID, event.Target, resp)
 	h.recordTechnologies(ctx, event.ScanID, event.Target, resp)
 	// Run the rule-based detector against the response already fetched by the
 	// HTTP module. This avoids a second request and keeps technology evidence

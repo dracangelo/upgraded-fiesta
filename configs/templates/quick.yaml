@@ -1,30 +1,95 @@
-# High-speed surface reconnaissance and top port discovery.
+# ==============================================================================
+# ENUMSCAN QUICK ASSESSMENT TEMPLATE  (wizard id: quick)
+# ==============================================================================
+# High-speed surface reconnaissance: fast host discovery, top TCP port scanning,
+# banner grabs, and shallow HTTP response inspection. Use it for a first pass to
+# decide where a deeper template should go.
+#
+# SAFETY POSTURE:
+#   - Safe, unauthenticated enumeration only; active testing stays disabled.
+#   - Scope is locked to allowed_targets, and no decoy/idle/raw technique is set.
+#   - Advanced enumeration (DNSSEC/NSEC, UDP, SNMP, cloud, database, third-party
+#     providers) is disabled and marked OPT-IN at each setting below.
+#
+# WIZARD EQUIVALENT:
+#   enumscan engagement-wizard -template quick -target <target> -authorization <ref> -yes
+#
+# USAGE:
+#   1. cp configs/templates/quick.yaml configs/my-quick-scan.yaml
+#   2. Replace every REPLACE_ value (and the database path) before use.
+#   3. make validate-config CONFIG=configs/my-quick-scan.yaml
+#   4. make scan CONFIG=configs/my-quick-scan.yaml SCAN_ID=quick-01
+# ==============================================================================
+
 database:
+  driver: "sqlite"
   path: "data/REPLACE_quick.sqlite"
+  # OPT-IN: uncomment for encrypted-at-rest evidence storage. The scan then
+  # requires this environment variable to be set before it will start.
+  # encryption_key_env: "ENUMSCAN_DATASTORE_KEY"
+
 scope:
   allowed_targets: ["REPLACE_WITH_AUTHORIZED_TARGET"]
   authorization: "REPLACE_WITH_WRITTEN_AUTHORIZATION_REFERENCE"
+
+# Intrusive probes live behind a separate, expiring authorization gate. A normal
+# scan authorization never implicitly enables them; leave this disabled.
+active_testing:
+  enabled: false
+  authorization_expires: ""
+  operator: ""
+  acknowledgement_env: ""
+  allowed_techniques: []
+  max_requests_per_host: 25
+  max_concurrency: 1
+  minimum_request_delay_ms: 500
+
 scheduler:
   concurrency: 8
+  enable_adaptive_workers: false
   min_concurrency: 2
   global_rate_limit_ms: 50
   per_target_rate_limit_ms: 100
   module_timeout_ms: 10000
+
 discovery:
   cidr_max_hosts: 256
   enable_dns_discovery: true
   enable_dns_records: true
+  # OPT-IN: resolver-only DNSSEC checks and bounded NSEC/NSEC3 traversal.
+  enable_dnssec_validation: false
+  enable_nsec_walking: false
+  enable_nsec3_walking: false
+  nsec_walk_max_records: 16
   enable_reverse_dns: true
+  enable_wildcard_dns: false
+  enable_rdap: false
+  enable_icmp_sweep: false
   enable_tcp_host_probes: true
   tcp_probe_ports: [22, 80, 443, 8080]
+  # OPT-IN: live UDP probes add latency to the quickest template; keep them off.
+  enable_udp_live_probes: false
+  udp_probe_ports: [53, 123]
+  passive_dns_files: []
+  certificate_transparency_files: []
+  passive_capture_files: []
+  historical_url_files: []
+
 portscan:
   profile: "quick"
   tcp_ports: [22, 80, 443, 8080]
+  udp_ports: []
   enable_tcp: true
+  enable_udp: false
   enable_banner: true
+  enable_raw_syn: false
+  enable_raw_scanning: false
+  raw_techniques: [] # Authorized values: FIN, NULL, XMAS, ACK. Requires raw sockets.
   max_concurrent_ports: 16
+  record_closed_ports: false
   base_timeout_ms: 500
   max_timeout_ms: 1500
+
 http:
   max_depth: 1
   max_pages_per_host: 15
@@ -32,10 +97,66 @@ http:
   enable_crawler: true
   enable_js_analysis: false
   enable_api_discovery: false
+  enable_screenshots: false
+  screenshot_renderer: ""
+  screenshot_renderer_args: []
+  screenshot_output_dir: ""
+  max_screenshots_per_scan: 25
   enable_directory_api: false
+  max_directory_paths: 20
+  directory_wordlist: []
+  api_paths: []
   enable_secret_intelligence: false
   enable_web_manifest: true
   enable_redirect_tracking: true
+  enable_method_enumeration: false
+  enable_source_map_analysis: false
+  enable_cookie_jar: false
+  enable_authenticated_crawling: false
+  auth_cookie_env: ""
+  enable_http3: false
+  enable_grpc_reflection: false
+  grpc_reflection_ports: []
+
+specialized:
+  enable_protocol_enumeration: false
+  enable_smb: false
+  enable_ldap: false
+  enable_snmp: false
+  enable_snmp_mib_walk: false
+  enable_cloud: false
+  enable_cloud_bucket_discovery: false
+  enable_container: false
+  enable_database: false
+  snmp_communities: []
+
+# OPT-IN: third-party providers are only contacted when explicitly enabled here.
+passive_intel:
+  enabled: false
+  sources: []
+  provider_controls: []
+  provider_versions: []
+  enable_quota_discovery: false
+  enable_update_checks: false
+  provider_min_interval_ms: 1000
+  max_retry_after_ms: 30000
+
 scan:
   profile: "quick"
   targets: ["REPLACE_WITH_AUTHORIZED_TARGET"]
+  ports: []
+
+reporting:
+  output_dir: "reports"
+  local_llm_url: ""
+  local_llm_model: ""
+  local_llm_timeout_ms: 30000
+
+notifications:
+  enable_scan_completed_webhook: false
+  webhook_url: ""
+
+monitoring:
+  enabled: false
+  interval_minutes: 60
+  max_runs: 1

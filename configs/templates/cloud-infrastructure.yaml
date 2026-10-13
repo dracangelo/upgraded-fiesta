@@ -1,31 +1,162 @@
-# Cloud-facing service inventory; provider APIs and IMDS checks stay disabled.
+# ==============================================================================
+# ENUMSCAN CLOUD INFRASTRUCTURE TEMPLATE  (wizard id: cloud)
+# ==============================================================================
+# Cloud-facing service inventory: discovery of exposed cloud endpoints,
+# certificates, storage hostnames, and management consoles for the assets you
+# are authorized to assess.
+#
+# SAFETY POSTURE:
+#   - Safe, unauthenticated enumeration only; active testing stays disabled.
+#   - Provider APIs, instance-metadata (IMDS) checks, and bucket discovery stay
+#     OFF. No cloud credential is read from this file or requested at runtime.
+#   - Scope is locked to allowed_targets; no decoy/idle/raw technique is set.
+#
+# WIZARD EQUIVALENT:
+#   enumscan engagement-wizard -template cloud -target <target> -authorization <ref> -yes
+#
+# USAGE:
+#   1. cp configs/templates/cloud-infrastructure.yaml configs/my-cloud-scan.yaml
+#   2. Replace every REPLACE_ value (and the database path) before use.
+#   3. make validate-config CONFIG=configs/my-cloud-scan.yaml
+#   4. make scan CONFIG=configs/my-cloud-scan.yaml SCAN_ID=cloud-01
+# ==============================================================================
+
 database:
+  driver: "sqlite"
   path: "data/REPLACE_cloud.sqlite"
+  # OPT-IN: uncomment for encrypted-at-rest evidence storage.
+  # encryption_key_env: "ENUMSCAN_DATASTORE_KEY"
+
 scope:
   allowed_targets: ["REPLACE_WITH_AUTHORIZED_TARGET"]
   authorization: "REPLACE_WITH_WRITTEN_AUTHORIZATION_REFERENCE"
+
+active_testing:
+  enabled: false
+  authorization_expires: ""
+  operator: ""
+  acknowledgement_env: ""
+  allowed_techniques: []
+  max_requests_per_host: 25
+  max_concurrency: 1
+  minimum_request_delay_ms: 500
+
 scheduler:
   concurrency: 3
+  enable_adaptive_workers: false
   min_concurrency: 1
   global_rate_limit_ms: 500
   per_target_rate_limit_ms: 1000
   module_timeout_ms: 30000
+
 discovery:
   cidr_max_hosts: 256
   enable_dns_discovery: true
   enable_dns_records: true
+  enable_dnssec_validation: false
+  enable_nsec_walking: false
+  enable_nsec3_walking: false
+  nsec_walk_max_records: 16
   enable_reverse_dns: true
+  enable_wildcard_dns: true
+  # OPT-IN: RDAP registration metadata for the perimeter domains.
   enable_rdap: false
+  enable_icmp_sweep: false
+  enable_tcp_host_probes: true
+  tcp_probe_ports: [80, 443, 8080, 8443]
+  enable_udp_live_probes: false
+  udp_probe_ports: [53, 123]
+  passive_dns_files: []
+  certificate_transparency_files: []
+  passive_capture_files: []
+  historical_url_files: []
+
+portscan:
+  profile: "cloud_infrastructure"
+  tcp_ports: []
+  udp_ports: []
+  enable_tcp: true
+  enable_udp: false
+  enable_banner: true
+  enable_raw_syn: false
+  enable_raw_scanning: false
+  raw_techniques: [] # Authorized values: FIN, NULL, XMAS, ACK. Requires raw sockets.
+  max_concurrent_ports: 8
+  record_closed_ports: false
+  base_timeout_ms: 1000
+  max_timeout_ms: 3000
+
 http:
+  max_depth: 2
+  max_pages_per_host: 50
   enable_tls: true
   enable_crawler: true
+  enable_js_analysis: true
   enable_api_discovery: true
+  enable_screenshots: false
+  screenshot_renderer: ""
+  screenshot_renderer_args: []
+  screenshot_output_dir: ""
+  max_screenshots_per_scan: 25
+  enable_directory_api: false
+  max_directory_paths: 40
+  directory_wordlist: []
+  api_paths: ["/openapi.json", "/swagger.json", "/api-docs", "/healthz", "/metrics", "/.well-known/security.txt"]
+  enable_secret_intelligence: true
+  enable_web_manifest: true
+  enable_redirect_tracking: true
+  enable_method_enumeration: true
+  enable_source_map_analysis: true
+  enable_cookie_jar: true
+  enable_authenticated_crawling: false
+  auth_cookie_env: ""
+  enable_http3: false
+  enable_grpc_reflection: false
+  grpc_reflection_ports: []
+
 specialized:
+  enable_protocol_enumeration: true
+  enable_smb: false
+  enable_ldap: false
+  enable_snmp: false
+  enable_snmp_mib_walk: false
+  # OPT-IN: provider API reachability checks (no credential is supplied by YAML).
   enable_cloud: false
+  # OPT-IN: candidate-name checks against public object-storage vendors. Only
+  # enable when the engagement authorization covers those vendor endpoints.
+  enable_cloud_bucket_discovery: false
+  enable_container: false
+  enable_database: false
+  snmp_communities: []
+
+# OPT-IN: cloud posture sources (for example wayback or bucket) perform
+# outbound third-party requests, so enable them only when authorized.
 passive_intel:
   enabled: false
   sources: []
+  provider_controls: []
+  provider_versions: []
+  enable_quota_discovery: false
+  enable_update_checks: false
+  provider_min_interval_ms: 1000
+  max_retry_after_ms: 30000
+
 scan:
   profile: "cloud_infrastructure"
   targets: ["REPLACE_WITH_AUTHORIZED_TARGET"]
+  ports: []
 
+reporting:
+  output_dir: "reports"
+  local_llm_url: ""
+  local_llm_model: ""
+  local_llm_timeout_ms: 30000
+
+notifications:
+  enable_scan_completed_webhook: false
+  webhook_url: ""
+
+monitoring:
+  enabled: false
+  interval_minutes: 60
+  max_runs: 1

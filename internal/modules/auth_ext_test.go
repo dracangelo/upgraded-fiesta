@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"enumscan/internal/scope"
 	"enumscan/internal/store"
@@ -27,9 +28,12 @@ func TestAuthProtocolAndSessionJWTScanners(t *testing.T) {
 		t.Errorf("unexpected name: %s", sessMod.Name())
 	}
 
-	alg := sessMod.extractJWTAlg("eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature")
-	if alg != "RS256" {
-		t.Errorf("expected RS256 alg, got %s", alg)
+	analysis, ok := analyzeJWT("eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature", time.Now())
+	if !ok || analysis.Alg != "RS256" || analysis.UnsignedAlg {
+		t.Errorf("expected signed RS256 token, got %+v (ok=%t)", analysis, ok)
+	}
+	if unsigned, ok := analyzeJWT("eyJhbGciOiJub25lIn0.eyJzdWIiOiIxIn0.", time.Now()); !ok || !unsigned.UnsignedAlg {
+		t.Errorf("expected unsigned alg=none to be flagged, got %+v (ok=%t)", unsigned, ok)
 	}
 
 	policyMod := NewAuthPoliciesDetector(db, guard)

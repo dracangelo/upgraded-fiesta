@@ -589,51 +589,64 @@ func (s Specialized) probeCloudTarget(ctx context.Context, event models.Event) [
 		})
 	}
 
-	// Check storage bucket exposure based on target name
-	cleanName := sanitizeBucketName(target)
-	if cleanName != "" {
-		bucketURLs := []struct {
-			vendor string
-			url    string
-		}{
-			{"aws", fmt.Sprintf("https://%s.s3.amazonaws.com", cleanName)},
-			{"azure", fmt.Sprintf("https://%s.blob.core.windows.net", cleanName)},
-			{"gcp", fmt.Sprintf("https://storage.googleapis.com/%s", cleanName)},
-			{"digitalocean", fmt.Sprintf("https://%s.digitaloceanspaces.com", cleanName)},
+	// Keyword-derived storage bucket discovery. This is opt-in because it sends
+	// candidate-name requests to public object-storage vendors.
+	if s.cfg.EnableCloudBucketDiscovery {
+		cleanName := sanitizeBucketName(target)
+		names := bucketCandidates(target)
+		if cleanName != "" {
+			names = append([]string{cleanName}, names...)
 		}
-
 		client := &http.Client{Timeout: 2 * time.Second}
-		for _, b := range bucketURLs {
-			req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.url, nil)
-			if err != nil {
+		seenName := map[string]bool{}
+		for _, name := range names {
+			if name == "" || seenName[name] {
 				continue
 			}
-			resp, err := client.Do(req)
-			if err != nil {
-				continue
+			seenName[name] = true
+			bucketURLs := []struct {
+				vendor string
+				url    string
+			}{
+				{"aws", fmt.Sprintf("https://%s.s3.amazonaws.com", name)},
+				{"azure", fmt.Sprintf("https://%s.blob.core.windows.net/?comp=list", name)},
+				{"gcp", fmt.Sprintf("https://storage.googleapis.com/%s", name)},
+				{"digitalocean", fmt.Sprintf("https://%s.digitaloceanspaces.com", name)},
 			}
-			_ = resp.Body.Close()
 
-			if resp.StatusCode == 200 || resp.StatusCode == 403 {
-				metadata := fmt.Sprintf("vendor=%s;url=%s;status=%d", b.vendor, b.url, resp.StatusCode)
-				_ = s.db.AddAsset(ctx, models.Asset{
-					ScanID:   event.ScanID,
-					Type:     "cloud_storage_bucket",
-					Value:    b.url,
-					Parent:   target,
-					Metadata: metadata,
-				})
+			for _, b := range bucketURLs {
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.url, nil)
+				if err != nil {
+					continue
+				}
+				resp, err := client.Do(req)
+				if err != nil {
+					continue
+				}
+				_ = resp.Body.Close()
 
-				if resp.StatusCode == 200 {
-					_ = s.db.AddFinding(ctx, models.Finding{
-						ScanID:      event.ScanID,
-						Severity:    "high",
-						Confidence:  "high",
-						Asset:       b.url,
-						Title:       "Publicly Accessible Cloud Storage Bucket",
-						Evidence:    metadata,
-						Remediation: "Enforce strict IAM policies and block public access to storage bucket.",
+				if resp.StatusCode == 200 || resp.StatusCode == 403 {
+					metadata := fmt.Sprintf("vendor=%s;url=%s;status=%d;verification=observed", b.vendor, b.url, resp.StatusCode)
+					_ = s.db.AddAsset(ctx, models.Asset{
+						ScanID:   event.ScanID,
+						Type:     "cloud_storage_bucket",
+						Value:    b.url,
+						Parent:   target,
+						Metadata: metadata,
 					})
+
+					if resp.StatusCode == 200 {
+						_ = s.db.AddFinding(ctx, models.Finding{
+							ScanID:       event.ScanID,
+							Severity:     "high",
+							Confidence:   "high",
+							Verification: "observed",
+							Asset:        b.url,
+							Title:        "Publicly Accessible Cloud Storage Bucket",
+							Evidence:     metadata,
+							Remediation:  "Enforce strict IAM policies and block public access to storage bucket.",
+						})
+					}
 				}
 			}
 		}

@@ -1,4 +1,5 @@
 import React from "react";
+import { asList } from "./dashboard_helpers.js";
 
 export function StatusMessage({ message }) {
   return <div className="scope-badge" id="dashboard-message" role="status" aria-live="polite">{message}</div>;
@@ -52,13 +53,68 @@ export function SaveQueryDialog({ initialName, onCancel, onSave }) {
   );
 }
 
-export function EngagementWizardDialog({ initialTarget, initialProfile, onCancel, onGenerate }) {
+// Fallback list used only when the backend template catalog is unavailable. The
+// dialog prefers the catalog so the wizard can never offer a template the
+// generator does not accept.
+const ENGAGEMENT_PROFILES = [
+  { value: "quick", label: "Quick" },
+  { value: "standard", label: "Standard" },
+  { value: "exhaustive", label: "Exhaustive" },
+  { value: "all", label: "All scan types" },
+  { value: "web", label: "Web application" },
+  { value: "network", label: "Internal network" },
+  { value: "api", label: "API assessment" },
+  { value: "external", label: "External infrastructure" },
+  { value: "cloud", label: "Cloud infrastructure" },
+  { value: "active_directory", label: "Active Directory endpoints" },
+  { value: "kubernetes", label: "Kubernetes & containers" },
+  { value: "bug_bounty", label: "Bug bounty surface" },
+  { value: "compliance", label: "Compliance & hardening" }
+];
+
+const ENGAGEMENT_OPT_INS = [
+  { key: "enable_dnssec_validation", label: "DNSSEC validation", hint: "Verify DNSKEY/RRSIG via the configured resolver." },
+  { key: "enable_nsec_walking", label: "NSEC walking", hint: "Bounded NSEC traversal; requires written authorization." },
+  { key: "enable_nsec3_walking", label: "NSEC3 walking", hint: "Bounded NSEC3 traversal; requires written authorization." },
+  { key: "enable_udp", label: "UDP service probes", hint: "Protocol-shaped UDP probes on authorized services." },
+  { key: "enable_snmp_mib_walk", label: "SNMP MIB walking", hint: "Bounded RFC 1213 / HOST-RESOURCES-MIB inventory." },
+  { key: "enable_cloud_bucket_discovery", label: "Cloud storage discovery", hint: "Candidate-name object-storage checks." },
+  { key: "enable_database_enumeration", label: "Database enumeration", hint: "Non-intrusive handshake and version extraction." }
+];
+
+// templateInitialID picks the catalog entry that matches the dashboard's current
+// profile, falling back to the catalog default when nothing matches.
+function templateInitialID(catalog, initialProfile) {
+  if (!catalog.length) return initialProfile || "standard";
+  const wanted = String(initialProfile || "").trim().toLowerCase();
+  const match = catalog.find(item => String(item.id).toLowerCase() === wanted || String(item.profile || "").toLowerCase() === wanted);
+  return match ? match.id : catalog[0].id;
+}
+
+export function EngagementWizardDialog({ initialTarget, initialProfile, templates, onCancel, onGenerate }) {
+  const catalog = Array.isArray(templates) ? templates.filter(item => item && item.id) : [];
   const [target, setTarget] = React.useState(initialTarget);
-  const [profile, setProfile] = React.useState(initialProfile || "standard");
+  const [profile, setProfile] = React.useState(() => templateInitialID(catalog, initialProfile));
+  const selectedTemplate = catalog.find(item => item.id === profile);
   const [filename, setFilename] = React.useState("enumscan-engagement.yaml");
   const [authorization, setAuthorization] = React.useState("");
+  const [showAdvanced, setShowAdvanced] = React.useState(false);
+  const [options, setOptions] = React.useState({});
+  const [udpPorts, setUdpPorts] = React.useState("");
+  const [snmpCommunities, setSnmpCommunities] = React.useState("");
+  const [passiveSources, setPassiveSources] = React.useState("");
+  const [maxDepth, setMaxDepth] = React.useState("");
+  const [maxPages, setMaxPages] = React.useState("");
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+
+  const toggleOption = key => setOptions(prev => ({ ...prev, [key]: !prev[key] }));
+  const csvList = value => value.split(",").map(item => item.trim()).filter(Boolean);
+  const positiveInt = value => {
+    const parsed = Number.parseInt(value, 10);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : 0;
+  };
+
   const submit = async event => {
     event.preventDefault();
     setError("");
@@ -68,7 +124,13 @@ export function EngagementWizardDialog({ initialTarget, initialProfile, onCancel
         target: target.trim(),
         profile,
         authorization: authorization.trim(),
-        filename: filename.trim() || "enumscan-engagement.yaml"
+        filename: filename.trim() || "enumscan-engagement.yaml",
+        ...options,
+        udp_ports: csvList(udpPorts).map(positiveInt).filter(port => port > 0),
+        snmp_communities: csvList(snmpCommunities),
+        passive_intel_sources: csvList(passiveSources),
+        max_depth: positiveInt(maxDepth),
+        max_pages_per_host: positiveInt(maxPages)
       });
       onCancel();
     } catch (err) {
@@ -82,25 +144,66 @@ export function EngagementWizardDialog({ initialTarget, initialProfile, onCancel
       <div className="dialog-card engagement-wizard" role="dialog" aria-modal="true" aria-labelledby="engagement-wizard-title" aria-describedby="engagement-wizard-help" onMouseDown={event => event.stopPropagation()}>
         <form onSubmit={submit}>
           <h2 id="engagement-wizard-title">New authorized engagement</h2>
-          <p id="engagement-wizard-help">This downloads a reviewable YAML plan locked to one target. It enables safe discovery, port scanning, and HTTP enumeration only; it never enables active testing or includes credentials.</p>
+          <p id="engagement-wizard-help">This downloads a reviewable YAML plan locked to one target. It enables safe discovery, port scanning, and HTTP enumeration only; it never enables active testing or includes credentials. Advanced enumeration stays disabled unless you explicitly opt in below.</p>
           <label htmlFor="engagement-target">Authorized target</label>
           <input id="engagement-target" className="scan-input" autoFocus required value={target} onChange={event => setTarget(event.target.value)} placeholder="192.168.56.0/24 or app.example.com" />
           <label htmlFor="engagement-filename">Configuration file name</label>
           <input id="engagement-filename" className="scan-input" required value={filename} onChange={event => setFilename(event.target.value)} placeholder="enumscan-engagement.yaml" />
-          <label htmlFor="engagement-profile">Scan type / profile</label>
-          <select id="engagement-profile" className="scan-input" value={profile} onChange={event => setProfile(event.target.value)}>
-            <option value="quick">Quick</option>
-            <option value="standard">Standard</option>
-            <option value="exhaustive">Exhaustive</option>
-            <option value="all">All scan types</option>
-            <option value="web">Web application</option>
-            <option value="network">Internal network</option>
-            <option value="api">API assessment</option>
-            <option value="external">External infrastructure</option>
-            <option value="cloud">Cloud infrastructure</option>
+          <label htmlFor="engagement-profile">Scan type / template</label>
+          <select id="engagement-profile" className="scan-input" value={profile} onChange={event => setProfile(event.target.value)} aria-describedby="engagement-template-guidance">
+            {catalog.length
+              ? catalog.map(item => <option key={item.id} value={item.id}>{item.name}</option>)
+              : ENGAGEMENT_PROFILES.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
           </select>
+          <div className="engagement-template" id="engagement-template-guidance" role="note">
+            {selectedTemplate ? (
+              <>
+                <div className="feed-sub">{selectedTemplate.description}</div>
+                {asList(selectedTemplate.focus).length > 0 && (
+                  <div className="engagement-focus">
+                    {asList(selectedTemplate.focus).map(area => <span className="tag" key={area}>{area}</span>)}
+                  </div>
+                )}
+                {asList(selectedTemplate.recommended_opt_ins).length > 0 && (
+                  <div className="feed-sub" style={{ marginTop: "9px" }}>
+                    Recommended opt-ins: {asList(selectedTemplate.recommended_opt_ins).join("; ")}
+                  </div>
+                )}
+                <div className="feed-sub" style={{ marginTop: "9px" }}>
+                  Generated profile: <b>{selectedTemplate.profile}</b>
+                </div>
+              </>
+            ) : (
+              <div className="feed-sub">The template catalog could not be loaded, so only the built-in profiles are offered.</div>
+            )}
+          </div>
           <label htmlFor="engagement-authorization">Written authorization reference</label>
           <input id="engagement-authorization" className="scan-input" required value={authorization} onChange={event => setAuthorization(event.target.value)} placeholder="ENG-2026-004" aria-describedby="engagement-wizard-help" />
+          <button className="btn" type="button" aria-expanded={showAdvanced} aria-controls="engagement-advanced" onClick={() => setShowAdvanced(open => !open)}>
+            {showAdvanced ? "Hide advanced enumeration" : "Advanced enumeration opt-ins"}
+          </button>
+          {showAdvanced && (
+            <fieldset id="engagement-advanced" className="engagement-advanced">
+              <legend>Optional opt-ins (disabled by default)</legend>
+              {ENGAGEMENT_OPT_INS.map(optIn => (
+                <label key={optIn.key} className="engagement-option">
+                  <input type="checkbox" checked={Boolean(options[optIn.key])} onChange={() => toggleOption(optIn.key)} />
+                  <span><b>{optIn.label}</b> — {optIn.hint}</span>
+                </label>
+              ))}
+              {options.enable_udp && (
+                <label htmlFor="engagement-udp-ports">UDP ports<input id="engagement-udp-ports" className="scan-input" value={udpPorts} onChange={event => setUdpPorts(event.target.value)} placeholder="53,123,161 (blank for safe defaults)" /></label>
+              )}
+              {options.enable_snmp_mib_walk && (
+                <label htmlFor="engagement-snmp-communities">Authorized SNMP communities<input id="engagement-snmp-communities" className="scan-input" value={snmpCommunities} onChange={event => setSnmpCommunities(event.target.value)} placeholder="REPLACE_WITH_AUTHORIZED_COMMUNITY" /></label>
+              )}
+              <label htmlFor="engagement-passive-sources">Approved passive-intelligence sources<input id="engagement-passive-sources" className="scan-input" value={passiveSources} onChange={event => setPassiveSources(event.target.value)} placeholder="virustotal,shodan (blank to skip)" /></label>
+              <div className="engagement-inline">
+                <label htmlFor="engagement-max-depth">HTTP crawl depth<input id="engagement-max-depth" className="scan-input" inputMode="numeric" value={maxDepth} onChange={event => setMaxDepth(event.target.value)} placeholder="profile default" /></label>
+                <label htmlFor="engagement-max-pages">Max pages per host<input id="engagement-max-pages" className="scan-input" inputMode="numeric" value={maxPages} onChange={event => setMaxPages(event.target.value)} placeholder="profile default" /></label>
+              </div>
+            </fieldset>
+          )}
           {error && <div className="dialog-error" role="alert">{error}</div>}
           <div className="dialog-actions">
             <button className="btn" type="button" onClick={onCancel} disabled={busy}>Cancel</button>

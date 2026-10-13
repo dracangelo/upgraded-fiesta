@@ -1,21 +1,141 @@
-# Passive/provider-assisted discovery. Add only approved sources and credentials.
+# ==============================================================================
+# ENUMSCAN PASSIVE INTELLIGENCE TEMPLATE  (wizard id: passive)
+# ==============================================================================
+# Provider-assisted and offline-source discovery: passive DNS, certificate
+# transparency, packet-capture, and historical-URL inputs plus explicitly
+# approved third-party providers. Use it to build a target list before any
+# active enumeration touches the network.
+#
+# SAFETY POSTURE:
+#   - Safe, unauthenticated enumeration only; active testing stays disabled.
+#   - Third-party providers are OFF until you enable each approved source here,
+#     because enabling one sends target names to that vendor. Credentials are
+#     read from environment variables, never from this file.
+#   - Offline file inputs are free and send nothing anywhere: point them at
+#     exports you already own.
+#   - Scope is locked to allowed_targets; no decoy/idle/raw technique is set.
+#
+# WIZARD EQUIVALENT:
+#   enumscan engagement-wizard -template passive -target <target> -authorization <ref> \
+#     -passive-sources <src1,src2> -yes
+#
+# USAGE:
+#   1. cp configs/templates/passive-intelligence.yaml configs/my-passive-scan.yaml
+#   2. Replace every REPLACE_ value (and the database path) before use.
+#   3. make validate-config CONFIG=configs/my-passive-scan.yaml
+#   4. make doctor CONFIG=configs/my-passive-scan.yaml   # local preflight
+#   5. make scan CONFIG=configs/my-passive-scan.yaml SCAN_ID=passive-01
+# ==============================================================================
+
 database:
+  driver: "sqlite"
   path: "data/REPLACE_passive.sqlite"
+  # OPT-IN: uncomment for encrypted-at-rest evidence storage.
+  # encryption_key_env: "ENUMSCAN_DATASTORE_KEY"
+
 scope:
   allowed_targets: ["REPLACE_WITH_AUTHORIZED_TARGET"]
   authorization: "REPLACE_WITH_WRITTEN_AUTHORIZATION_REFERENCE"
+
+active_testing:
+  enabled: false
+  authorization_expires: ""
+  operator: ""
+  acknowledgement_env: ""
+  allowed_techniques: []
+  max_requests_per_host: 25
+  max_concurrency: 1
+  minimum_request_delay_ms: 500
+
 scheduler:
   concurrency: 1
+  enable_adaptive_workers: false
   min_concurrency: 1
   global_rate_limit_ms: 1000
   per_target_rate_limit_ms: 1500
   module_timeout_ms: 30000
+
 discovery:
   cidr_max_hosts: 64
   enable_dns_discovery: true
   enable_dns_records: true
+  enable_dnssec_validation: false
+  enable_nsec_walking: false
+  enable_nsec3_walking: false
+  nsec_walk_max_records: 16
   enable_reverse_dns: true
+  enable_wildcard_dns: false
   enable_rdap: false
+  enable_icmp_sweep: false
+  enable_tcp_host_probes: true
+  tcp_probe_ports: [80, 443]
+  enable_udp_live_probes: false
+  udp_probe_ports: [53, 123]
+  # Offline inputs: point any of these at exports you already own. They are read
+  # from disk and never cause outbound traffic.
+  passive_dns_files: []
+  certificate_transparency_files: []
+  passive_capture_files: []
+  historical_url_files: []
+
+portscan:
+  profile: "external_infrastructure"
+  tcp_ports: []
+  udp_ports: []
+  enable_tcp: true
+  enable_udp: false
+  enable_banner: true
+  enable_raw_syn: false
+  enable_raw_scanning: false
+  raw_techniques: [] # Authorized values: FIN, NULL, XMAS, ACK. Requires raw sockets.
+  max_concurrent_ports: 4
+  record_closed_ports: false
+  base_timeout_ms: 1000
+  max_timeout_ms: 3000
+
+http:
+  max_depth: 1
+  max_pages_per_host: 25
+  enable_tls: true
+  enable_crawler: false
+  enable_js_analysis: false
+  enable_api_discovery: false
+  enable_screenshots: false
+  screenshot_renderer: ""
+  screenshot_renderer_args: []
+  screenshot_output_dir: ""
+  max_screenshots_per_scan: 25
+  enable_directory_api: false
+  max_directory_paths: 20
+  directory_wordlist: []
+  api_paths: []
+  enable_secret_intelligence: false
+  enable_web_manifest: true
+  enable_redirect_tracking: true
+  enable_method_enumeration: false
+  enable_source_map_analysis: false
+  enable_cookie_jar: false
+  enable_authenticated_crawling: false
+  auth_cookie_env: ""
+  enable_http3: false
+  enable_grpc_reflection: false
+  grpc_reflection_ports: []
+
+specialized:
+  enable_protocol_enumeration: false
+  enable_smb: false
+  enable_ldap: false
+  enable_snmp: false
+  enable_snmp_mib_walk: false
+  enable_cloud: false
+  enable_cloud_bucket_discovery: false
+  enable_container: false
+  enable_database: false
+  snmp_communities: []
+
+# OPT-IN: this is the point of the template, but every source is a conscious
+# decision. List only approved providers, review each vendor's data-handling
+# terms, and provide credentials through environment variables.
 passive_intel:
   enabled: false
   sources: []
@@ -25,7 +145,23 @@ passive_intel:
   enable_update_checks: true
   provider_min_interval_ms: 1000
   max_retry_after_ms: 30000
+
 scan:
   profile: "external_infrastructure"
   targets: ["REPLACE_WITH_AUTHORIZED_TARGET"]
+  ports: []
 
+reporting:
+  output_dir: "reports"
+  local_llm_url: ""
+  local_llm_model: ""
+  local_llm_timeout_ms: 30000
+
+notifications:
+  enable_scan_completed_webhook: false
+  webhook_url: ""
+
+monitoring:
+  enabled: false
+  interval_minutes: 60
+  max_runs: 1

@@ -1,15 +1,90 @@
-# REST, GraphQL, OpenAPI, SOAP, and optional gRPC service discovery.
+# ==============================================================================
+# ENUMSCAN API ASSESSMENT TEMPLATE  (wizard id: api)
+# ==============================================================================
+# REST, GraphQL, OpenAPI/Swagger, SOAP, and optional gRPC service discovery. It
+# maps schemas and route metadata without authenticating, fuzzing payloads, or
+# testing business logic.
+#
+# SAFETY POSTURE:
+#   - Safe, unauthenticated enumeration only; active testing stays disabled.
+#   - Scope is locked to allowed_targets; no decoy/idle/raw technique is set.
+#   - gRPC reflection and third-party providers stay disabled and are marked
+#     OPT-IN below.
+#
+# WIZARD EQUIVALENT:
+#   enumscan engagement-wizard -template api -target <target> -authorization <ref> -yes
+#
+# USAGE:
+#   1. cp configs/templates/api-assessment.yaml configs/my-api-scan.yaml
+#   2. Replace every REPLACE_ value (and the database path) before use.
+#   3. make validate-config CONFIG=configs/my-api-scan.yaml
+#   4. make scan CONFIG=configs/my-api-scan.yaml SCAN_ID=api-01
+# ==============================================================================
+
 database:
+  driver: "sqlite"
   path: "data/REPLACE_api.sqlite"
+  # OPT-IN: uncomment for encrypted-at-rest evidence storage.
+  # encryption_key_env: "ENUMSCAN_DATASTORE_KEY"
+
 scope:
   allowed_targets: ["REPLACE_WITH_AUTHORIZED_TARGET"]
   authorization: "REPLACE_WITH_WRITTEN_AUTHORIZATION_REFERENCE"
+
+active_testing:
+  enabled: false
+  authorization_expires: ""
+  operator: ""
+  acknowledgement_env: ""
+  allowed_techniques: []
+  max_requests_per_host: 25
+  max_concurrency: 1
+  minimum_request_delay_ms: 500
+
 scheduler:
   concurrency: 3
+  enable_adaptive_workers: false
   min_concurrency: 1
   global_rate_limit_ms: 250
   per_target_rate_limit_ms: 500
   module_timeout_ms: 30000
+
+discovery:
+  cidr_max_hosts: 256
+  enable_dns_discovery: true
+  enable_dns_records: true
+  enable_dnssec_validation: false
+  enable_nsec_walking: false
+  enable_nsec3_walking: false
+  nsec_walk_max_records: 16
+  enable_reverse_dns: true
+  enable_wildcard_dns: true
+  enable_rdap: false
+  enable_icmp_sweep: false
+  enable_tcp_host_probes: true
+  tcp_probe_ports: [80, 443, 8080, 8443]
+  enable_udp_live_probes: false
+  udp_probe_ports: [53, 123]
+  passive_dns_files: []
+  certificate_transparency_files: []
+  passive_capture_files: []
+  historical_url_files: []
+
+portscan:
+  profile: "api_assessment"
+  tcp_ports: [80, 443, 3000, 5000, 8000, 8080, 8443, 8888, 9000, 9090, 9443]
+  udp_ports: []
+  enable_tcp: true
+  enable_udp: false
+  enable_banner: true
+  enable_raw_syn: false
+  enable_raw_scanning: false
+  raw_techniques: [] # Authorized values: FIN, NULL, XMAS, ACK. Requires raw sockets.
+  max_concurrent_ports: 8
+  record_closed_ports: false
+  base_timeout_ms: 750
+  max_timeout_ms: 3000
+
 http:
   max_depth: 2
   max_pages_per_host: 100
@@ -17,14 +92,68 @@ http:
   enable_crawler: true
   enable_js_analysis: true
   enable_api_discovery: true
+  enable_screenshots: false
+  screenshot_renderer: ""
+  screenshot_renderer_args: []
+  screenshot_output_dir: ""
+  max_screenshots_per_scan: 25
   enable_directory_api: true
   max_directory_paths: 50
+  directory_wordlist: []
+  api_paths: ["/openapi.json", "/openapi.yaml", "/openapi/v3", "/swagger.json", "/swagger/v1/swagger.json", "/swagger-ui", "/api-docs", "/v1/api-docs", "/v2/api-docs", "/v3/api-docs", "/graphql", "/graphiql", "/api/graphql", "/.well-known/openapi.json", "/actuator", "/actuator/health", "/healthz", "/metrics", "/soap?wsdl"]
+  enable_secret_intelligence: true
+  enable_web_manifest: true
   enable_redirect_tracking: true
   enable_method_enumeration: true
+  enable_source_map_analysis: true
   enable_cookie_jar: true
+  enable_authenticated_crawling: false
+  auth_cookie_env: ""
+  enable_http3: false
+  # OPT-IN: gRPC server reflection is a read-only method listing, but it is only
+  # appropriate when the authorized API exposes it.
   enable_grpc_reflection: false
   grpc_reflection_ports: []
+
+specialized:
+  enable_protocol_enumeration: true
+  enable_smb: false
+  enable_ldap: false
+  enable_snmp: false
+  enable_snmp_mib_walk: false
+  enable_cloud: false
+  enable_cloud_bucket_discovery: false
+  enable_container: false
+  # OPT-IN: non-intrusive database handshake/version extraction.
+  enable_database: false
+  snmp_communities: []
+
+passive_intel:
+  enabled: false
+  sources: []
+  provider_controls: []
+  provider_versions: []
+  enable_quota_discovery: false
+  enable_update_checks: false
+  provider_min_interval_ms: 1000
+  max_retry_after_ms: 30000
+
 scan:
   profile: "api_assessment"
   targets: ["REPLACE_WITH_AUTHORIZED_TARGET"]
+  ports: []
 
+reporting:
+  output_dir: "reports"
+  local_llm_url: ""
+  local_llm_model: ""
+  local_llm_timeout_ms: 30000
+
+notifications:
+  enable_scan_completed_webhook: false
+  webhook_url: ""
+
+monitoring:
+  enabled: false
+  interval_minutes: 60
+  max_runs: 1

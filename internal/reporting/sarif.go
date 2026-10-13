@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"enumscan/internal/models"
 )
 
 type SarifReport struct {
@@ -142,6 +144,56 @@ func ExportSARIF(r report) ([]byte, error) {
 	}
 
 	return json.MarshalIndent(reportObj, "", "  ")
+}
+
+// ImportSARIF parses a SARIF 2.1.0 document produced by an external tool and
+// converts its results into Enumscan findings. It performs no network access
+// and accepts an arbitrary producer; only the results array is consumed.
+func ImportSARIF(data []byte, scanID string) ([]models.Finding, error) {
+	var document SarifReport
+	if err := json.Unmarshal(data, &document); err != nil {
+		return nil, fmt.Errorf("unmarshal SARIF: %w", err)
+	}
+	var findings []models.Finding
+	for _, run := range document.Runs {
+		tool := run.Tool.Driver.Name
+		if tool == "" {
+			tool = "external-sarif"
+		}
+		for _, result := range run.Results {
+			asset := ""
+			if len(result.Locations) > 0 {
+				asset = strings.TrimPrefix(result.Locations[0].PhysicalLocation.ArtifactLocation.URI, "network://")
+			}
+			title := result.RuleID
+			if title == "" {
+				title = result.Message.Text
+			}
+			findings = append(findings, models.Finding{
+				ScanID:       scanID,
+				Severity:     sarifLevelToSeverity(result.Level),
+				Confidence:   "medium",
+				Verification: "imported",
+				Asset:        asset,
+				Title:        title,
+				Evidence:     fmt.Sprintf("source=%s;message=%s", tool, result.Message.Text),
+			})
+		}
+	}
+	return findings, nil
+}
+
+func sarifLevelToSeverity(level string) string {
+	switch strings.ToLower(level) {
+	case "error":
+		return "high"
+	case "warning":
+		return "medium"
+	case "note":
+		return "info"
+	default:
+		return "info"
+	}
 }
 
 func severityToSarifLevel(sev string) string {

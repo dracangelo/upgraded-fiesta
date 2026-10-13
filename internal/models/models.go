@@ -79,9 +79,16 @@ type SchedulerConfig struct {
 }
 
 type DiscoveryConfig struct {
-	CIDRMaxHosts                 int
-	EnableDNSDiscovery           bool
-	EnableDNSRecords             bool
+	CIDRMaxHosts       int
+	EnableDNSDiscovery bool
+	EnableDNSRecords   bool
+	// EnableDNSSECValidation verifies DNSKEY/RRSIG material returned by the
+	// configured resolver. NSEC walking is separately gated because it can
+	// reveal names which ordinary record collection would not request.
+	EnableDNSSECValidation       bool
+	EnableNSECWalking            bool
+	EnableNSEC3Walking           bool
+	NSECWalkMaxRecords           int
 	EnableReverseDNS             bool
 	EnableWildcardDNS            bool
 	EnableRDAP                   bool
@@ -156,14 +163,16 @@ type HTTPConfig struct {
 }
 
 type SpecializedConfig struct {
-	EnableSMB                 bool
-	EnableLDAP                bool
-	EnableSNMP                bool
-	EnableCloud               bool
-	EnableContainer           bool
-	EnableDatabase            bool
-	EnableProtocolEnumeration bool
-	SNMPCommunities           []string
+	EnableSMB                  bool
+	EnableLDAP                 bool
+	EnableSNMP                 bool
+	EnableCloud                bool
+	EnableContainer            bool
+	EnableDatabase             bool
+	EnableProtocolEnumeration  bool
+	EnableSNMPMIBWalk          bool
+	EnableCloudBucketDiscovery bool
+	SNMPCommunities            []string
 }
 
 // PassiveIntelConfig controls optional third-party lookups. Credentials are

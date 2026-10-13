@@ -30,6 +30,10 @@ discovery:
   cidr_max_hosts: 256
   enable_dns_discovery: true
   enable_dns_records: true
+  enable_dnssec_validation: false
+  enable_nsec_walking: false
+  enable_nsec3_walking: false
+  nsec_walk_max_records: 16
   enable_reverse_dns: true
   enable_wildcard_dns: false
   enable_rdap: false
@@ -41,7 +45,11 @@ portscan:
   profile: "quick"
   tcp_ports: [22, 80, 443, 8080]
   enable_tcp: true
+  enable_udp: false
+  udp_ports: []
   enable_banner: true
+  enable_raw_scanning: false
+  raw_techniques: [] # Authorized values: FIN, NULL, XMAS, ACK.
   max_concurrent_ports: 16
   base_timeout_ms: 500
   max_timeout_ms: 1500
@@ -68,7 +76,9 @@ specialized:
   enable_smb: false
   enable_ldap: false
   enable_snmp: false
+  enable_snmp_mib_walk: false
   enable_cloud: false
+  enable_cloud_bucket_discovery: false
   enable_container: false
   enable_database: false
 

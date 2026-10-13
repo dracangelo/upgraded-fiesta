@@ -192,15 +192,36 @@ webhook transport, stays disabled by default, and does not change the scan's
 completed result if the notification system is unavailable.
 
 For a guided, repeatable engagement, run `make engagement-wizard`. It prompts
-for a single IP/CIDR/hostname and written authorization reference, writes a
-new mode-`0600` scope-locked configuration, and never overwrites an existing
-file. Validate the result before scanning:
+for a single IP/CIDR/hostname, an assessment template, and a written
+authorization reference, writes a new mode-`0600` scope-locked configuration,
+and never overwrites an existing file. Validate the result before scanning:
 
 ```sh
 make engagement-wizard
 make validate-config CONFIG=configs/engagement.yaml
 make scan CONFIG=configs/engagement.yaml SCAN_ID=engagement-001
 ```
+
+The wizard offers 13 templates — `quick`, `standard`, `web`, `network`, `api`,
+`external`, `cloud`, `active_directory`, `kubernetes`, `bug_bounty`,
+`compliance`, `passive`, and `all` — and can enable advanced enumeration as an
+explicit opt-in: resolver-only DNSSEC validation and bounded NSEC/NSEC3
+walking, UDP service probes, SNMP MIB walking with an operator-supplied
+community, cloud storage discovery, non-intrusive database enumeration,
+approved passive-intelligence sources, and HTTP crawl depth/page limits.
+Nothing is enabled unless selected, and the wizard cannot enable active
+testing, credential use, raw scanning, or decoy/idle techniques. Before
+writing the file it prints dependency checks, the effective module plan and opt-in
+list, and workload estimates:
+
+```sh
+enumscan engagement-wizard -template network -target 192.168.56.0/24 \
+  -authorization ENG-2026-004 -udp -udp-ports 53,161 -database-enum -yes
+```
+
+The same catalog is served read-only at `GET /api/v1/engagement/templates`, so
+the dashboard's picker can never offer a template the generator does not
+accept.
 
 The dashboard offers the same workflow through **New engagement**. It
 downloads a reviewable YAML file rather than changing the running server's

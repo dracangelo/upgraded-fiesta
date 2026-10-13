@@ -38,6 +38,9 @@ func TestDiscoveryActiveProbeOptionsLoad(t *testing.T) {
 discovery:
   enable_dns_discovery: true
   enable_dns_records: true
+  enable_dnssec_validation: true
+  enable_nsec_walking: true
+  nsec_walk_max_records: 12
   enable_icmp_sweep: true
   enable_tcp_host_probes: true
   tcp_probe_ports: [80, 443]
@@ -53,7 +56,7 @@ scan:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.Discovery.EnableDNSDiscovery || !cfg.Discovery.EnableDNSRecords || !cfg.Discovery.EnableICMPSweep || !cfg.Discovery.EnableTCPHostProbes || !cfg.Discovery.EnableUDPLiveProbes {
+	if !cfg.Discovery.EnableDNSDiscovery || !cfg.Discovery.EnableDNSRecords || !cfg.Discovery.EnableDNSSECValidation || !cfg.Discovery.EnableNSECWalking || cfg.Discovery.NSECWalkMaxRecords != 12 || !cfg.Discovery.EnableICMPSweep || !cfg.Discovery.EnableTCPHostProbes || !cfg.Discovery.EnableUDPLiveProbes {
 		t.Fatalf("discovery options not loaded: %#v", cfg.Discovery)
 	}
 }

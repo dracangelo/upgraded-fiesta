@@ -68,6 +68,49 @@ scheduler:
 Adaptive workers never exceed `concurrency`. Per-target and global pacing still
 apply. Increase limits only when the engagement and target capacity allow it.
 
+## Opt-in network enumeration
+
+The following capabilities are disabled in the supplied templates unless an
+operator deliberately enables them for an authorized scope:
+
+```yaml
+discovery:
+  # Resolver-only DNSSEC evidence; does not contact discovered authoritative servers.
+  enable_dnssec_validation: true
+  # More revealing than ordinary DNS collection; bounded to 1–128 names.
+  enable_nsec_walking: true
+  # Follow an NSEC3 (hashed) denial-of-existence chain in NSEC3-signed zones.
+  enable_nsec3_walking: false
+  nsec_walk_max_records: 16
+
+specialized:
+  # Walks RFC 1213 / HOST-RESOURCES-MIB subtrees for interface, route, ARP,
+  # storage, installed-software, and running-process inventory. Requires at
+  # least one operator-supplied community string; default communities are never guessed.
+  enable_snmp_mib_walk: true
+  snmp_communities: ["REPLACE_WITH_AUTHORIZED_COMMUNITY"]
+  # Candidate-name object-storage checks (AWS S3, Azure Blob, GCS, DigitalOcean).
+  enable_cloud_bucket_discovery: true
+  # Non-intrusive handshake and version extraction for MySQL, PostgreSQL, Redis,
+  # Cassandra, ClickHouse, InfluxDB, Oracle TNS, and MSSQL.
+  enable_database: true
+  enable_protocol_enumeration: true
+
+portscan:
+  # Enables only the listed UDP ports. Include just authorized services.
+  enable_udp: true
+  udp_ports: [53, 69, 111, 123, 137, 500, 161, 1812, 1813, 1900, 5060, 5353]
+  # Requires raw-socket privileges. FIN, NULL, XMAS, and ACK are explicit;
+  # if privileges are unavailable, Enumscan records its connect-probe fallback.
+  enable_raw_scanning: true
+  raw_techniques: ["FIN", "NULL", "XMAS", "ACK"]
+```
+
+NSEC walking never attempts a zone transfer and uses only the configured
+resolver. Raw TCP techniques are supported on Linux and macOS only; decoy and
+idle scanning are intentionally rejected. Keep these settings `false` or empty
+until the engagement authorization covers them.
+
 ## Credentials
 
 YAML stores environment-variable or secret-manager references, never secret
@@ -86,19 +129,29 @@ make new-scan-config TEMPLATE=web OUTPUT_CONFIG=configs/acme-web.yaml
 The copier refuses to overwrite an existing file and sets the new file to mode
 `0600`. Available template names are:
 
-| Name | Intended starting point |
-| --- | --- |
-| `external` | Public perimeter, DNS, TLS, HTTP, and services |
-| `internal` | Internal host and read-only service inventory |
-| `web` | Bounded unauthenticated web application review |
-| `api` | REST, GraphQL, OpenAPI, SOAP, and optional gRPC discovery |
-| `active-directory` | Unauthenticated AD endpoint fingerprinting |
-| `kubernetes` | Kubernetes API and node metadata enumeration |
-| `cloud` | Cloud-facing endpoint inventory |
-| `bug-bounty` | Conservative program-scoped surface discovery |
-| `compliance` | Evidence-oriented service and web hardening review |
-| `passive` | Provider-assisted discovery, initially disabled |
-| `active-testing` | Separate Tier 4 authorization workflow |
+| Name | Wizard id | Intended starting point |
+| --- | --- | --- |
+| `quick` | `quick` | Fast top-port surface pass |
+| `standard` | `standard` | Balanced discovery, service, and web review |
+| `external` | `external` | Public perimeter, DNS, TLS, HTTP, and services |
+| `internal` | `network` | Internal host and read-only service inventory |
+| `web` | `web` | Bounded unauthenticated web application review |
+| `api` | `api` | REST, GraphQL, OpenAPI, SOAP, and optional gRPC discovery |
+| `active-directory` | `active_directory` | Unauthenticated AD endpoint fingerprinting |
+| `kubernetes` | `kubernetes` | Kubernetes API and node metadata enumeration |
+| `cloud` | `cloud` | Cloud-facing endpoint inventory |
+| `bug-bounty` | `bug_bounty` | Conservative program-scoped surface discovery |
+| `compliance` | `compliance` | Evidence-oriented service and web hardening review |
+| `passive` | `passive` | Provider-assisted discovery, initially disabled |
+| `exhaustive` | `all` | Full-port sweep with specialized protocols, opt-in gated |
+| `active-testing` | - | Separate Tier 4 authorization workflow |
+
+Every shipped template in `configs/templates/` is reachable from the wizard
+catalog, and every catalog entry has a shipped file — a test enforces both
+directions. The catalog is served read-only from
+`GET /api/v1/engagement/templates` (id, name, description, profile, focus
+areas, modules, and recommended opt-ins), which is what the dashboard's
+**New engagement** picker renders.
 
 Additional infrastructure templates remain available directly:
 `configs/scan.template.yaml`, `configs/production.yaml`,

@@ -5,8 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -245,4 +247,150 @@ func wappalyzerMatches(pattern, value string) bool {
 		return strings.Contains(strings.ToLower(value), strings.ToLower(pattern))
 	}
 	return compiled.MatchString(value)
+}
+
+// -----------------------------------------------------------------------------
+// CDN / WAF and load-balancer fingerprinting
+// -----------------------------------------------------------------------------
+
+// InfraSignature is a passive edge-infrastructure observation derived only from
+// response headers and cookies already returned by the in-scope target.
+type InfraSignature struct {
+	Provider string `json:"provider"`
+	Category string `json:"category"`
+	Evidence string `json:"evidence"`
+}
+
+// infraHeaderRule matches a single response header. An empty contains value
+// means the header's mere presence is the signature.
+type infraHeaderRule struct {
+	provider string
+	category string
+	header   string
+	contains string
+}
+
+var infraHeaderRules = []infraHeaderRule{
+	{"Cloudflare", "CDN / WAF", "CF-Ray", ""},
+	{"Cloudflare", "CDN / WAF", "CF-Cache-Status", ""},
+	{"Cloudflare", "CDN / WAF", "Server", "cloudflare"},
+	{"Cloudflare", "CDN / WAF", "CDN-Loop", "cloudflare"},
+	{"Akamai", "CDN / WAF", "X-Akamai-Transformed", ""},
+	{"Akamai", "CDN / WAF", "X-Akamai-Request-ID", ""},
+	{"Akamai", "CDN / WAF", "Server", "akamaighost"},
+	{"Fastly", "CDN / WAF", "X-Fastly-Request-ID", ""},
+	{"Fastly", "CDN / WAF", "Fastly-Debug-Digest", ""},
+	{"Fastly", "CDN / WAF", "X-Served-By", "cache-"},
+	{"Fastly", "CDN / WAF", "Via", "fastly"},
+	{"AWS CloudFront", "CDN / WAF", "X-Amz-Cf-Id", ""},
+	{"AWS CloudFront", "CDN / WAF", "X-Amz-Cf-Pop", ""},
+	{"AWS CloudFront", "CDN / WAF", "Via", "cloudfront"},
+	{"AWS CloudFront", "CDN / WAF", "Server", "cloudfront"},
+	{"AWS ELB/ALB", "Load Balancer", "Server", "awselb/"},
+	{"AWS ELB/ALB", "Load Balancer", "X-Amzn-Trace-Id", ""},
+	{"F5 BIG-IP", "Load Balancer", "Server", "big-ip"},
+	{"HAProxy", "Load Balancer", "Server", "haproxy"},
+	{"Sucuri", "CDN / WAF", "X-Sucuri-ID", ""},
+	{"Imperva Incapsula", "CDN / WAF", "X-Iinfo", ""},
+	{"Imperva Incapsula", "CDN / WAF", "Server", "incap"},
+	{"Azure Front Door", "CDN / WAF", "X-Azure-Ref", ""},
+	{"Azure Front Door", "CDN / WAF", "X-Fd-HealthProbe", ""},
+	{"Google Cloud CDN", "CDN / WAF", "Server", "gws"},
+	{"Bunny CDN", "CDN / WAF", "Server", "bunnycdn"},
+}
+
+type infraCookieRule struct {
+	provider string
+	category string
+	prefix   string
+}
+
+var infraCookieRules = []infraCookieRule{
+	{"F5 BIG-IP", "Load Balancer", "BIGipServer"},
+	{"AWS ELB/ALB", "Load Balancer", "AWSALB"},
+	{"AWS ELB/ALB", "Load Balancer", "AWSELB"},
+	{"Cloudflare", "CDN / WAF", "cf_clearance"},
+	{"Cloudflare", "CDN / WAF", "__cfduid"},
+	{"Imperva Incapsula", "CDN / WAF", "visid_incap"},
+	{"Imperva Incapsula", "CDN / WAF", "incap_ses"},
+	{"Akamai", "CDN / WAF", "ak_bmsc"},
+	{"HAProxy", "Load Balancer", "SERVERID"},
+}
+
+// FingerprintInfrastructure returns deduplicated CDN/WAF/LB signatures observed
+// in a single response. It performs no additional requests.
+func FingerprintInfrastructure(headers http.Header, cookies []*http.Cookie) []InfraSignature {
+	seen := make(map[string]bool)
+	var signatures []InfraSignature
+	add := func(provider, category, evidence string) {
+		key := provider + "|" + evidence
+		if provider == "" || seen[key] {
+			return
+		}
+		seen[key] = true
+		signatures = append(signatures, InfraSignature{Provider: provider, Category: category, Evidence: evidence})
+	}
+
+	for _, rule := range infraHeaderRules {
+		value := headers.Get(rule.header)
+		if value == "" {
+			continue
+		}
+		if rule.contains != "" && !strings.Contains(strings.ToLower(value), rule.contains) {
+			continue
+		}
+		add(rule.provider, rule.category, fmt.Sprintf("header=%s", rule.header))
+	}
+
+	for _, cookie := range cookies {
+		for _, rule := range infraCookieRules {
+			if strings.HasPrefix(cookie.Name, rule.prefix) {
+				add(rule.provider, rule.category, "cookie="+cookie.Name)
+			}
+		}
+		// F5 BIG-IP cookies encode the selected pool member's IP and port, which
+		// discloses internal load-balancer topology.
+		if ip, port, ok := decodeF5BigIPCookie(cookie); ok {
+			add("F5 BIG-IP", "Load Balancer", fmt.Sprintf("cookie=%s;member=%s:%d", cookie.Name, ip, port))
+		}
+	}
+	return signatures
+}
+
+// decodeF5BigIPCookie decodes an F5 BIG-IP persistence cookie such as
+// BIGipServerpool_web=1677787402.36895.0000 into the backend member IP and port.
+func decodeF5BigIPCookie(cookie *http.Cookie) (string, int, bool) {
+	if cookie == nil || !strings.HasPrefix(cookie.Name, "BIGipServer") {
+		return "", 0, false
+	}
+	parts := strings.Split(cookie.Value, ".")
+	if len(parts) < 2 {
+		return "", 0, false
+	}
+	encodedIP, err := strconv.ParseUint(parts[0], 10, 32)
+	if err != nil || encodedIP == 0 {
+		return "", 0, false
+	}
+	encodedPort, err := strconv.ParseUint(parts[1], 10, 32)
+	if err != nil {
+		return "", 0, false
+	}
+	ip := fmt.Sprintf("%d.%d.%d.%d", encodedIP&0xff, (encodedIP>>8)&0xff, (encodedIP>>16)&0xff, (encodedIP>>24)&0xff)
+	port := int(((encodedPort & 0xff) << 8) | ((encodedPort >> 8) & 0xff))
+	if port == 0 {
+		return "", 0, false
+	}
+	return ip, port, true
+}
+
+// recordInfrastructureFingerprint persists CDN/WAF/LB findings discovered in an
+// already-fetched response.
+func (h *HTTP) recordInfrastructureFingerprint(ctx context.Context, scanID, target string, resp *http.Response) {
+	for _, signature := range FingerprintInfrastructure(resp.Header, resp.Cookies()) {
+		metadata := fmt.Sprintf("provider=%s;category=%s;%s;verification=observed", signature.Provider, signature.Category, signature.Evidence)
+		_ = h.db.AddAsset(ctx, models.Asset{ScanID: scanID, Type: "edge_infrastructure", Value: signature.Provider, Parent: target, Metadata: metadata})
+		if strings.HasPrefix(signature.Evidence, "cookie=BIGipServer") || strings.Contains(signature.Evidence, "member=") {
+			_ = h.db.AddFinding(ctx, models.Finding{ScanID: scanID, Severity: "info", Confidence: "medium", Verification: "observed", Asset: target, Title: "Load balancer topology disclosed by persistence cookie", Evidence: metadata, Remediation: "Consider disabling or renaming informative persistence cookies and terminating them at the edge."})
+		}
+	}
 }

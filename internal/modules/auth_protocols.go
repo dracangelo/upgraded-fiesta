@@ -135,8 +135,75 @@ func (m *AuthProtocolScanner) Handle(ctx context.Context, evt models.Event) ([]m
 					Metadata: "identity_provider",
 				})
 			}
+
+			// MFA prompt heuristics run against the already-fetched body only.
+			for _, indicator := range detectMFAIndicators(bStr) {
+				_ = m.db.AddAsset(ctx, models.Asset{
+					ScanID:   evt.ScanID,
+					Type:     "mfa_prompt",
+					Value:    fmt.Sprintf("%s (%s)", indicator, evt.Target),
+					Parent:   evt.Target,
+					Metadata: "heuristic=passive_body_analysis;verification=observed",
+				})
+			}
 		}
 	}
 
+	m.probeMFAPaths(ctx, evt, baseURL)
+
 	return nil, nil
+}
+
+// mfaIndicator matches descriptive MFA markers that appear in login pages.
+var mfaIndicators = []struct {
+	label   string
+	needles []string
+}{
+	{"multi_factor", []string{"multi-factor", "multi factor", "mfa"}},
+	{"two_factor", []string{"two-factor", "two factor", "2fa"}},
+	{"authenticator_app", []string{"authenticator app", "authenticator code"}},
+	{"one_time_code", []string{"one-time", "one time code", "verification code", "otp"}},
+	{"webauthn", []string{"webauthn", "security key", "passkey"}},
+}
+
+// detectMFAIndicators reports which MFA prompt families appear in a body.
+func detectMFAIndicators(body string) []string {
+	lower := strings.ToLower(body)
+	var out []string
+	for _, indicator := range mfaIndicators {
+		for _, needle := range indicator.needles {
+			if strings.Contains(lower, needle) {
+				out = append(out, indicator.label)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// probeMFAPaths checks a small, bounded set of conventional MFA endpoints for
+// prompt markers. Bounded responses keep the check read-only and cheap.
+func (m *AuthProtocolScanner) probeMFAPaths(ctx context.Context, evt models.Event, baseURL string) {
+	for _, path := range []string{"/mfa", "/2fa", "/mfa/verify"} {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+path, nil)
+		if err != nil {
+			continue
+		}
+		resp, err := m.client.Do(req)
+		if err != nil {
+			continue
+		}
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+		_ = resp.Body.Close()
+		indicators := detectMFAIndicators(string(body))
+		if resp.StatusCode < 400 && len(indicators) > 0 {
+			_ = m.db.AddAsset(ctx, models.Asset{
+				ScanID:   evt.ScanID,
+				Type:     "mfa_endpoint",
+				Value:    baseURL + path,
+				Parent:   evt.Target,
+				Metadata: "status=" + fmt.Sprint(resp.StatusCode) + ";indicators=" + strings.Join(indicators, ",") + ";verification=observed",
+			})
+		}
+	}
 }

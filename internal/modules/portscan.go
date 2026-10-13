@@ -292,7 +292,7 @@ func udpProbe(port int) []byte {
 		return []byte("OPTIONS sip:scan@enumscan.invalid SIP/2.0\r\nVia: SIP/2.0/UDP enumscan.invalid;branch=z9hG4bK-enumscan\r\nFrom: <sip:scan@enumscan.invalid>;tag=1\r\nTo: <sip:scan@enumscan.invalid>\r\nCall-ID: enumscan\r\nCSeq: 1 OPTIONS\r\nMax-Forwards: 1\r\nContent-Length: 0\r\n\r\n")
 	case 5353:
 		return []byte{0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 5, '_', 'h', 't', 't', 'p', 4, '_', 't', 'c', 'p', 5, 'l', 'o', 'c', 'a', 'l', 0, 0, 12, 0, 1}
-	case 1812:
+	case 1812, 1813:
 		return []byte{1, 1, 0, 20, 0x65, 0x6e, 0x75, 0x6d, 0x73, 0x63, 0x61, 0x6e, 0, 1, 2, 3, 4, 5, 6, 7}
 	case 1900:
 		return []byte("M-SEARCH * HTTP/1.1\r\nHOST:239.255.255.250:1900\r\nMAN:\"ssdp:discover\"\r\nMX:1\r\nST:ssdp:all\r\n\r\n")
@@ -319,6 +319,8 @@ func udpProbeName(port int) string {
 		return "ike"
 	case 1812:
 		return "radius_access_request"
+	case 1813:
+		return "radius_accounting_request"
 	case 1900:
 		return "ssdp"
 	case 5060:
@@ -342,7 +344,7 @@ func validUDPResponse(port int, response []byte) bool {
 		return len(response) >= 48
 	case 137:
 		return len(response) >= 12 && response[0] == 0x12 && response[1] == 0x34
-	case 1812:
+	case 1812, 1813:
 		return len(response) >= 20 && (response[0] == 2 || response[0] == 3 || response[0] == 11)
 	case 5060:
 		return bytes.HasPrefix(response, []byte("SIP/2.0"))

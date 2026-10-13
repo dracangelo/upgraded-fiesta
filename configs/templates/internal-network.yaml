@@ -1,27 +1,162 @@
-# Internal host and read-only service capability inventory.
+# ==============================================================================
+# ENUMSCAN INTERNAL NETWORK TEMPLATE  (wizard id: network)
+# ==============================================================================
+# Internal host, port, banner, and read-only service capability inventory:
+# subnet discovery, SMB/LDAP unauthenticated endpoint metadata, and protocol
+# enumeration. No credentials are used and no share, directory, or database is
+# written to.
+#
+# SAFETY POSTURE:
+#   - Safe, unauthenticated enumeration only; active testing stays disabled.
+#   - Scope is locked to allowed_targets; multicast/ICMP sweeps and decoy/idle
+#     techniques stay off because they disturb infrastructure.
+#   - SNMP and database enumeration stay disabled and are marked OPT-IN below.
+#   - Third-party providers stay disabled.
+#
+# WIZARD EQUIVALENT:
+#   enumscan engagement-wizard -template network -target <target> -authorization <ref> -yes
+#
+# USAGE:
+#   1. cp configs/templates/internal-network.yaml configs/my-internal-scan.yaml
+#   2. Replace every REPLACE_ value (and the database path) before use.
+#   3. make validate-config CONFIG=configs/my-internal-scan.yaml
+#   4. make scan CONFIG=configs/my-internal-scan.yaml SCAN_ID=internal-01
+# ==============================================================================
+
 database:
+  driver: "sqlite"
   path: "data/REPLACE_internal.sqlite"
+  # OPT-IN: uncomment for encrypted-at-rest evidence storage.
+  # encryption_key_env: "ENUMSCAN_DATASTORE_KEY"
+
 scope:
   allowed_targets: ["REPLACE_WITH_AUTHORIZED_TARGET"]
   authorization: "REPLACE_WITH_WRITTEN_AUTHORIZATION_REFERENCE"
+
+active_testing:
+  enabled: false
+  authorization_expires: ""
+  operator: ""
+  acknowledgement_env: ""
+  allowed_techniques: []
+  max_requests_per_host: 25
+  max_concurrency: 1
+  minimum_request_delay_ms: 500
+
 scheduler:
   concurrency: 4
+  enable_adaptive_workers: false
   min_concurrency: 1
   global_rate_limit_ms: 200
   per_target_rate_limit_ms: 500
   module_timeout_ms: 30000
+
 discovery:
   cidr_max_hosts: 1024
+  enable_dns_discovery: true
+  enable_dns_records: true
+  enable_dnssec_validation: false
+  enable_nsec_walking: false
+  enable_nsec3_walking: false
+  nsec_walk_max_records: 16
   enable_reverse_dns: true
+  enable_wildcard_dns: false
+  enable_rdap: false
+  # OPT-IN: ICMP sweeps are noisy and often blocked; TCP host probes are quieter.
   enable_icmp_sweep: false
   enable_tcp_host_probes: true
   tcp_probe_ports: [22, 88, 389, 445]
+  enable_udp_live_probes: false
+  udp_probe_ports: [53, 123]
+  passive_dns_files: []
+  certificate_transparency_files: []
+  passive_capture_files: []
+  historical_url_files: []
+
+portscan:
+  profile: "internal_network"
+  tcp_ports: []
+  udp_ports: []
+  enable_tcp: true
+  enable_udp: false
+  enable_banner: true
+  enable_raw_syn: false
+  enable_raw_scanning: false
+  raw_techniques: [] # Authorized values: FIN, NULL, XMAS, ACK. Requires raw sockets.
+  max_concurrent_ports: 8
+  record_closed_ports: false
+  base_timeout_ms: 750
+  max_timeout_ms: 3000
+
+http:
+  max_depth: 2
+  max_pages_per_host: 50
+  enable_tls: true
+  enable_crawler: true
+  enable_js_analysis: false
+  enable_api_discovery: true
+  enable_screenshots: false
+  screenshot_renderer: ""
+  screenshot_renderer_args: []
+  screenshot_output_dir: ""
+  max_screenshots_per_scan: 25
+  enable_directory_api: false
+  max_directory_paths: 40
+  directory_wordlist: []
+  api_paths: ["/openapi.json", "/swagger.json", "/api-docs", "/healthz", "/metrics"]
+  enable_secret_intelligence: true
+  enable_web_manifest: true
+  enable_redirect_tracking: true
+  enable_method_enumeration: true
+  enable_source_map_analysis: false
+  enable_cookie_jar: true
+  enable_authenticated_crawling: false
+  auth_cookie_env: ""
+  enable_http3: false
+  enable_grpc_reflection: false
+  grpc_reflection_ports: []
+
 specialized:
   enable_protocol_enumeration: true
   enable_smb: true
   enable_ldap: true
+  # OPT-IN: SNMP and MIB walking need an authorized community string; guessing
+  # default communities is never appropriate.
   enable_snmp: false
+  enable_snmp_mib_walk: false
+  enable_cloud: false
+  enable_cloud_bucket_discovery: false
+  enable_container: false
+  # OPT-IN: non-intrusive database handshake/version extraction.
+  enable_database: false
+  snmp_communities: []
+
+passive_intel:
+  enabled: false
+  sources: []
+  provider_controls: []
+  provider_versions: []
+  enable_quota_discovery: false
+  enable_update_checks: false
+  provider_min_interval_ms: 1000
+  max_retry_after_ms: 30000
+
 scan:
   profile: "internal_network"
   targets: ["REPLACE_WITH_AUTHORIZED_TARGET"]
+  ports: []
 
+reporting:
+  output_dir: "reports"
+  local_llm_url: ""
+  local_llm_model: ""
+  local_llm_timeout_ms: 30000
+
+notifications:
+  enable_scan_completed_webhook: false
+  webhook_url: ""
+
+monitoring:
+  enabled: false
+  interval_minutes: 60
+  max_runs: 1

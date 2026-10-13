@@ -38,3 +38,22 @@ func TestLookupDNSAnswersReadsSOAAndCAA(t *testing.T) {
 		}
 	}
 }
+
+func TestDNSSECRecordHelpers(t *testing.T) {
+	zone := "example.test."
+	key := &dns.DNSKEY{Hdr: dns.RR_Header{Name: zone, Rrtype: dns.TypeDNSKEY, Class: dns.ClassINET, Ttl: 60}, Flags: 257, Protocol: 3, Algorithm: dns.RSASHA256, PublicKey: "AQID"}
+	nsec := &dns.NSEC{Hdr: dns.RR_Header{Name: "alpha." + zone, Rrtype: dns.TypeNSEC, Class: dns.ClassINET, Ttl: 60}, NextDomain: "omega." + zone, TypeBitMap: []uint16{dns.TypeA, dns.TypeRRSIG, dns.TypeNSEC}}
+	records := []dns.RR{key, nsec}
+
+	keys := dnskeys(records)
+	if len(keys) != 1 || keys[0].Hdr.Name != zone {
+		t.Fatalf("unexpected DNSKEY extraction: %#v", keys)
+	}
+	chain := nsecRecords(records)
+	if len(chain) != 1 || chain[0].NextDomain != "omega."+zone {
+		t.Fatalf("unexpected NSEC extraction: %#v", chain)
+	}
+	if got := verifyRRSIGs(records, keys); got != 0 {
+		t.Fatalf("unexpected verification without RRSIG: %d", got)
+	}
+}

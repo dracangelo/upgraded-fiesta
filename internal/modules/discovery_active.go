@@ -76,6 +76,15 @@ func (d Discovery) discoverDNSRecords(ctx context.Context, scanID, domain string
 		}
 	}
 	d.discoverDNSAuthorityRecords(ctx, scanID, domain)
+	if d.config.EnableDNSSECValidation {
+		d.discoverDNSSEC(ctx, scanID, domain)
+	}
+	if d.config.EnableNSECWalking {
+		d.walkNSEC(ctx, scanID, domain)
+	}
+	if d.config.EnableNSEC3Walking {
+		d.walkNSEC3(ctx, scanID, domain)
+	}
 	for _, service := range []struct{ service, proto string }{{"_http", "_tcp"}, {"_https", "_tcp"}, {"_sip", "_tcp"}, {"_sip", "_udp"}, {"_xmpp-client", "_tcp"}} {
 		_, records, err := net.DefaultResolver.LookupSRV(ctx, service.service, service.proto, domain)
 		if err != nil {

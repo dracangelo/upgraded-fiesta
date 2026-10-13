@@ -1,27 +1,159 @@
-# Evidence-oriented web and service hardening review.
+# ==============================================================================
+# ENUMSCAN COMPLIANCE TEMPLATE  (wizard id: compliance)
+# ==============================================================================
+# Evidence-oriented hardening review: HTTP security headers, cookie attributes,
+# TLS protocol/cipher posture, redirect and method exposure, and service
+# hygiene. Output is designed to be pasted next to a control framework rather
+# than to be an intrusive test.
+#
+# SAFETY POSTURE:
+#   - Safe, unauthenticated enumeration only; active testing stays disabled.
+#   - Scope is locked to allowed_targets; no decoy/idle/raw technique is set.
+#   - Crawling is intentionally shallow so the evidence set stays small,
+#     reproducible, and easy to review.
+#   - Every advanced capability stays disabled and is marked OPT-IN below.
+#
+# WIZARD EQUIVALENT:
+#   enumscan engagement-wizard -template compliance -target <target> -authorization <ref> -yes
+#
+# USAGE:
+#   1. cp configs/templates/compliance.yaml configs/my-compliance-scan.yaml
+#   2. Replace every REPLACE_ value (and the database path) before use.
+#   3. make validate-config CONFIG=configs/my-compliance-scan.yaml
+#   4. make scan CONFIG=configs/my-compliance-scan.yaml SCAN_ID=compliance-01
+# ==============================================================================
+
 database:
+  driver: "sqlite"
   path: "data/REPLACE_compliance.sqlite"
+  # OPT-IN: uncomment for encrypted-at-rest evidence storage. Recommended for
+  # compliance evidence that may be retained for an audit period.
+  # encryption_key_env: "ENUMSCAN_DATASTORE_KEY"
+
 scope:
   allowed_targets: ["REPLACE_WITH_AUTHORIZED_TARGET"]
   authorization: "REPLACE_WITH_WRITTEN_AUTHORIZATION_REFERENCE"
+
+active_testing:
+  enabled: false
+  authorization_expires: ""
+  operator: ""
+  acknowledgement_env: ""
+  allowed_techniques: []
+  max_requests_per_host: 25
+  max_concurrency: 1
+  minimum_request_delay_ms: 500
+
 scheduler:
   concurrency: 2
+  enable_adaptive_workers: false
   min_concurrency: 1
   global_rate_limit_ms: 500
   per_target_rate_limit_ms: 1000
   module_timeout_ms: 30000
+
+discovery:
+  cidr_max_hosts: 256
+  enable_dns_discovery: true
+  enable_dns_records: true
+  enable_dnssec_validation: false
+  enable_nsec_walking: false
+  enable_nsec3_walking: false
+  nsec_walk_max_records: 16
+  enable_reverse_dns: true
+  enable_wildcard_dns: false
+  enable_rdap: false
+  enable_icmp_sweep: false
+  enable_tcp_host_probes: true
+  tcp_probe_ports: [80, 443]
+  enable_udp_live_probes: false
+  udp_probe_ports: [53, 123]
+  passive_dns_files: []
+  certificate_transparency_files: []
+  passive_capture_files: []
+  historical_url_files: []
+
+portscan:
+  profile: "compliance"
+  tcp_ports: [21, 22, 23, 25, 80, 110, 143, 443, 465, 587, 993, 995, 3389]
+  udp_ports: []
+  enable_tcp: true
+  enable_udp: false
+  enable_banner: true
+  enable_raw_syn: false
+  enable_raw_scanning: false
+  raw_techniques: [] # Authorized values: FIN, NULL, XMAS, ACK. Requires raw sockets.
+  max_concurrent_ports: 4
+  record_closed_ports: false
+  base_timeout_ms: 1000
+  max_timeout_ms: 3000
+
 http:
   max_depth: 1
   max_pages_per_host: 25
   enable_tls: true
   enable_crawler: true
+  enable_js_analysis: false
   enable_api_discovery: true
+  enable_screenshots: false
+  screenshot_renderer: ""
+  screenshot_renderer_args: []
+  screenshot_output_dir: ""
+  max_screenshots_per_scan: 25
+  enable_directory_api: false
+  max_directory_paths: 20
+  directory_wordlist: []
+  api_paths: ["/openapi.json", "/swagger.json", "/api-docs", "/healthz", "/metrics", "/.well-known/security.txt"]
+  enable_secret_intelligence: true
   enable_web_manifest: true
   enable_redirect_tracking: true
   enable_method_enumeration: true
+  enable_source_map_analysis: false
+  enable_cookie_jar: true
+  enable_authenticated_crawling: false
+  auth_cookie_env: ""
+  enable_http3: false
+  enable_grpc_reflection: false
+  grpc_reflection_ports: []
+
 specialized:
   enable_protocol_enumeration: true
+  enable_smb: false
+  enable_ldap: false
+  enable_snmp: false
+  enable_snmp_mib_walk: false
+  enable_cloud: false
+  enable_cloud_bucket_discovery: false
+  enable_container: false
+  enable_database: false
+  snmp_communities: []
+
+passive_intel:
+  enabled: false
+  sources: []
+  provider_controls: []
+  provider_versions: []
+  enable_quota_discovery: false
+  enable_update_checks: false
+  provider_min_interval_ms: 1000
+  max_retry_after_ms: 30000
+
 scan:
   profile: "compliance"
   targets: ["REPLACE_WITH_AUTHORIZED_TARGET"]
+  ports: []
 
+reporting:
+  output_dir: "reports"
+  local_llm_url: ""
+  local_llm_model: ""
+  local_llm_timeout_ms: 30000
+
+notifications:
+  enable_scan_completed_webhook: false
+  webhook_url: ""
+
+monitoring:
+  enabled: false
+  interval_minutes: 60
+  max_runs: 1
