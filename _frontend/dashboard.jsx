@@ -1,10 +1,21 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
-import { EngagementWizardDialog, SaveQueryDialog, StatusMessage, ThemeButton } from "./dashboard_components.jsx";
+import { EngagementWizardDialog, SaveQueryDialog, StatusMessage, ThemeButton, UploadScanDialog } from "./dashboard_components.jsx";
 import { asList } from "./dashboard_helpers.js";
 
 const { useState, useEffect, useMemo } = React;
 const MAX_RENDERED_ROWS = 500;
+
+// Capability posture vocabulary shared by the Vision view. Statuses come from
+// the backend manifest so the console and `enumscan capabilities` agree.
+const CAPABILITY_STATUS = {
+  implemented: { label: 'Implemented', tone: 'live' },
+  experimental: { label: 'Experimental', tone: 'warn' },
+  gated: { label: 'Gated', tone: 'gated' },
+  planned: { label: 'Planned', tone: 'planned' },
+  intentionally_excluded: { label: 'Excluded', tone: 'excluded' }
+};
+const capabilityStatus = status => CAPABILITY_STATUS[status] || { label: status || 'Unknown', tone: '' };
 
   function App() {
     const [activeTab, setActiveTab] = useState('overview');
@@ -14,6 +25,7 @@ const MAX_RENDERED_ROWS = 500;
     const [statusMsg, setStatusMsg] = useState('Scope verified');
 	const [saveQueryOpen, setSaveQueryOpen] = useState(false);
     const [engagementWizardOpen, setEngagementWizardOpen] = useState(false);
+    const [uploadScanOpen, setUploadScanOpen] = useState(false);
     const [engagementTemplates, setEngagementTemplates] = useState([]);
     const [theme, setTheme] = useState(localStorage.enumscanTheme || 'dark');
 
@@ -39,7 +51,8 @@ const MAX_RENDERED_ROWS = 500;
     const [graphData, setGraphData] = useState({ nodes: [], edges: [] });
     const [selectedNode, setSelectedNode] = useState(null);
     const [neoGraphData, setNeoGraphData] = useState({ nodes: [], edges: [] });
-    const [neoGraphError, setNeoGraphError] = useState('');
+    const [neoGraphStatus, setNeoGraphStatus] = useState(null);
+    const [neoGraphLoading, setNeoGraphLoading] = useState(false);
 
     // Knowledge Graph
     const [kgFilterType, setKgFilterType] = useState('');
@@ -121,12 +134,28 @@ const MAX_RENDERED_ROWS = 500;
       }
     }, [activeTab, scanID, kgFilterType]);
 
-    useEffect(() => {
-      if (activeTab !== 'neo4j') return;
+    // The Neo4j view is read-only and scan-scoped: the server runs one fixed
+    // Cypher read and this view only renders the result. A 503 carries the
+    // configuration guidance an operator needs instead of a bare error string.
+    const loadNeoGraph = () => {
+      setNeoGraphLoading(true);
       fetch('/api/v1/neo4j/graph?scan_id=' + encodeURIComponent(scanID))
-        .then(async r => r.ok ? r.json() : Promise.reject(new Error((await r.json().catch(() => ({}))).error || 'Neo4j graph unavailable')))
-        .then(graph => { setNeoGraphData(graph || { nodes: [], edges: [] }); setNeoGraphError(''); })
-        .catch(err => { setNeoGraphData({ nodes: [], edges: [] }); setNeoGraphError(err.message); });
+        .then(async r => {
+          const payload = await r.json().catch(() => ({}));
+          if (!r.ok) {
+            const err = new Error(payload.error || 'Neo4j graph unavailable');
+            err.detail = payload;
+            throw err;
+          }
+          return payload;
+        })
+        .then(graph => { setNeoGraphData(graph || { nodes: [], edges: [] }); setNeoGraphStatus(null); })
+        .catch(err => { setNeoGraphData({ nodes: [], edges: [] }); setNeoGraphStatus(err.detail || { error: err.message, code: 'neo4j_unavailable' }); })
+        .finally(() => setNeoGraphLoading(false));
+    };
+
+    useEffect(() => {
+      if (activeTab === 'neo4j') loadNeoGraph();
     }, [activeTab, scanID]);
 
     useEffect(() => {
@@ -179,6 +208,34 @@ const MAX_RENDERED_ROWS = 500;
       } catch (err) {
         setStatusMsg('Scan error: ' + err.message);
       }
+    };
+
+    const uploadScanConfig = async payload => {
+      const response = await fetch('/api/v1/scans/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'The server rejected the configuration.');
+      return result;
+    };
+
+    const handleValidateUpload = async yaml => {
+      setStatusMsg('Validating configuration...');
+      const result = await uploadScanConfig({ config: yaml, validate_only: true });
+      setStatusMsg('Configuration valid');
+      return result;
+    };
+
+    const handleStartUploadedScan = async yaml => {
+      setStatusMsg('Dispatching uploaded scan...');
+      const result = await uploadScanConfig({ config: yaml });
+      setScanID(result.scan_id);
+      location.hash = encodeURIComponent(result.scan_id);
+      setStatusMsg('Scan running: ' + result.scan_id);
+      setUploadScanOpen(false);
+      fetchData();
     };
 
     const updateScanState = async state => {
@@ -254,6 +311,19 @@ const MAX_RENDERED_ROWS = 500;
     const medCount = findings.filter(f => String(f.severity).toLowerCase() === 'medium').length;
     const lowCount = findings.filter(f => String(f.severity).toLowerCase() === 'low').length;
     const infoCount = findings.filter(f => String(f.severity).toLowerCase() === 'info').length;
+    const capabilityEntries = asList(capabilities.capabilities);
+    const capabilityCount = status => capabilityEntries.filter(entry => entry.status === status).length;
+    const capabilityGroups = useMemo(() => {
+      const groups = new Map();
+      asList(capabilities.capabilities).forEach(entry => {
+        const category = String(entry.category || 'other');
+        if (!groups.has(category)) groups.set(category, []);
+        groups.get(category).push(entry);
+      });
+      return Array.from(groups.entries())
+        .map(([category, entries]) => ({ category, entries }))
+        .sort((a, b) => a.category.localeCompare(b.category));
+    }, [capabilities]);
     const serviceAssets = assets.filter(a => /port|service|banner|runtime|cpe/.test(a.type));
     const webAssets = assets.filter(a => /http|tls|cert|technology|framework|wappalyzer|favicon|web/.test(a.type));
     const headerFindings = findings.filter(f => /header|hsts|cookie|cors|clickjack/i.test(f.title || ''));
@@ -320,6 +390,7 @@ const MAX_RENDERED_ROWS = 500;
               <option value="exhaustive">Exhaustive</option>
             </select>
             <button className="btn" id="engagement-wizard" onClick={() => setEngagementWizardOpen(true)}>New engagement</button>
+            <button className="btn" id="upload-scan" onClick={() => setUploadScanOpen(true)}>Upload YAML</button>
             <button className="btn" id="run-scan" onClick={handleRunScan}>Start scan</button>
             <StatusMessage message={statusMsg} />
           </div>
@@ -337,6 +408,13 @@ const MAX_RENDERED_ROWS = 500;
 
         {/* NAVIGATION SIDEBAR */}
         <nav className="nav" role="navigation" aria-label="Scanner console">
+          <div className="nav-label">Product</div>
+          <button className={"nav-item " + (activeTab === 'vision' ? 'active' : '')} onClick={() => setActiveTab('vision')}>
+            <span className="nav-phase"></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>
+            <span className="label">Vision</span>
+          </button>
+
           <div className="nav-label">Console</div>
           <button className={"nav-item " + (activeTab === 'overview' ? 'active' : '')} onClick={() => setActiveTab('overview')}>
             <span className="nav-phase"></span>
@@ -440,6 +518,107 @@ const MAX_RENDERED_ROWS = 500;
         {/* MAIN VIEWPORT */}
         <main className="main" id="main-content" role="region" aria-label="Main content" tabIndex="-1">
 
+          {/* VISION TAB */}
+          {activeTab === 'vision' && (
+            <div className="view">
+              <div className="view-head">
+                <div>
+                  <div className="view-eyebrow">Product charter</div>
+                  <div className="view-title">Vision</div>
+                  <div className="view-desc">What enumscan is for, the boundaries it never crosses, and the capability posture the engine actually ships — read from the same manifest the CLI and reports use.</div>
+                </div>
+                <div style={{ display: 'flex', gap: '10px' }}>
+                  <button className="btn" onClick={() => setEngagementWizardOpen(true)}>New engagement</button>
+                  <button className="btn primary" onClick={() => setActiveTab('overview')}>Open scan overview</button>
+                </div>
+              </div>
+
+              <div className="card" style={{ marginBottom: '16px' }}>
+                <div className="card-head">
+                  <div className="card-title">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>
+                    Scope-locked reconnaissance, end to end
+                  </div>
+                  <div className="card-more">CLI-first · event-driven · evidence only</div>
+                </div>
+                <div className="vision-charter">
+                  <p><strong>enumscan</strong> is a CLI-first reconnaissance framework for authorized security assessments. Modules discover assets, publish events, persist scan state, and feed later modules such as HTTP enumeration, correlation, and reporting — so every console view is derived from recorded evidence rather than assumptions.</p>
+                  <p>The console is the operator surface over that pipeline: engagements, scan health, discovered assets and relationships, findings, reports, and local integrations that stay inside your engagement boundary unless you explicitly ask otherwise.</p>
+                </div>
+              </div>
+
+              <div className="grid cols-2b" style={{ marginBottom: '16px' }}>
+                <div className="card">
+                  <div className="card-head"><div className="card-title">Safety model</div></div>
+                  <ul className="vision-values">
+                    <li><span className="vision-index">01</span><div><b>Scope before packets</b>Targets must match the configured address, CIDR, or domain scope before any module runs.</div></li>
+                    <li><span className="vision-index">02</span><div><b>Double-gated intrusive checks</b>Tier 4 probes need the active-testing gate, a future authorization expiry, an operator acknowledgement, and a per-technique allowlist.</div></li>
+                    <li><span className="vision-index">03</span><div><b>Evidence, not exploitation</b>Findings record what was observed; verification state is preserved and reports never claim compromise or exploitation.</div></li>
+                    <li><span className="vision-index">04</span><div><b>Local by default</b>The dashboard binds to loopback, runtime assets stay embedded, and remote integrations are bounded, explicit opt-ins.</div></li>
+                  </ul>
+                </div>
+                <div className="card">
+                  <div className="card-head"><div className="card-title">Operating principles</div></div>
+                  <ul className="vision-values">
+                    <li><span className="vision-index">A</span><div><b>One source of truth</b>Capability status comes from the code-owned manifest; open work lives in the OPEN_WORK register rather than duplicated prose.</div></li>
+                    <li><span className="vision-index">B</span><div><b>Completion is testable</b>A capability is marked implemented only when code, focused tests, documentation, and the stated safety validation exist.</div></li>
+                    <li><span className="vision-index">C</span><div><b>Opt-in depth</b>DNSSEC walking, UDP probes, SNMP inventory, cloud buckets, and database enumeration stay disabled unless an engagement selects them.</div></li>
+                    <li><span className="vision-index">D</span><div><b>No fabricated evidence</b>Heuristics are labelled heuristics; OS guesses, secret values, and credential validation are never invented.</div></li>
+                  </ul>
+                </div>
+              </div>
+
+              <div className="grid stats" style={{ marginBottom: '16px' }}>
+                <div className="card stat-card accent-teal"><div className="stat-label">Implemented</div><div className="stat-value">{capabilityCount('implemented')}</div><div className="stat-foot">shipped capabilities</div></div>
+                <div className="card stat-card accent-amber"><div className="stat-label">Experimental</div><div className="stat-value">{capabilityCount('experimental')}</div><div className="stat-foot">verified in part</div></div>
+                <div className="card stat-card accent-brass"><div className="stat-label">Gated</div><div className="stat-value">{capabilityCount('gated')}</div><div className="stat-foot">explicit opt-in required</div></div>
+                <div className="card stat-card"><div className="stat-label">Planned</div><div className="stat-value">{capabilityCount('planned')}</div><div className="stat-foot">not yet implemented</div></div>
+                <div className="card stat-card"><div className="stat-label">Excluded</div><div className="stat-value">{capabilityCount('intentionally_excluded')}</div><div className="stat-foot">outside authorized enumeration</div></div>
+              </div>
+
+              <div className="card-head" style={{ margin: '4px 0 12px' }}>
+                <div className="card-title">Capability posture</div>
+                <div className="card-more">{capabilityEntries.length} declarations · {capabilityGroups.length} categories · schema {capabilities.schema_version || 'unknown'}</div>
+              </div>
+              {capabilityGroups.length ? (
+                <div className="grid cols-3">
+                  {capabilityGroups.map(group => (
+                    <div className="card vision-category" key={group.category}>
+                      <div className="card-head">
+                        <div className="card-title">{group.category}</div>
+                        <div className="card-more">{group.entries.length} cap.</div>
+                      </div>
+                      {group.entries.map(entry => {
+                        const meta = capabilityStatus(entry.status);
+                        return (
+                          <div className="vision-entry" key={entry.id}>
+                            <div className="vision-entry-head">
+                              <span className="vision-name">{entry.name}</span>
+                              <span className={'tag ' + meta.tone}>{meta.label}</span>
+                            </div>
+                            <div className="feed-sub">{entry.summary}</div>
+                            {asList(entry.required_conditions).length > 0 && (
+                              <div className="vision-conditions">Requires: {asList(entry.required_conditions).join(' · ')}</div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="card empty-state">The capability manifest is unavailable. Start the local API to load the product posture.</div>
+              )}
+
+              <div className="card" style={{ marginTop: '16px' }}>
+                <div className="card-head"><div className="card-title">Where the vision continues</div></div>
+                <div className="vision-note">
+                  Gated runners never appear in normal enumeration, and excluded techniques — idle and decoy scanning, Docker Compose secret discovery — are deliberately absent. Credentialed assessment, out-of-band interaction, and secret validation remain on the open-work register behind their own authorization. This view mirrors <span className="mono">enumscan capabilities</span>; use <span className="mono">enumscan capabilities -format json</span> for the machine-readable source.
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* OVERVIEW TAB */}
           {activeTab === 'overview' && (
             <div className="view">
@@ -531,7 +710,7 @@ const MAX_RENDERED_ROWS = 500;
               </div>
               <div className="grid cols-3">
                 <div className="card"><div className="card-title">Coordinator</div><div className="feed-sub">{asList(coordinator.agents).length} agents · {asList(coordinator.jobs).length} recent jobs</div></div>
-                <div className="card"><div className="card-title">Capabilities</div><div className="feed-sub">{asList(capabilities.capabilities).length} declared features</div></div>
+                <div className="card"><div className="card-title">Capabilities</div><div className="feed-sub">{capabilityEntries.length} declared features · {capabilityCount('implemented')} implemented</div><button className="btn" style={{ marginTop: '12px' }} onClick={() => setActiveTab('vision')}>View product vision</button></div>
                 <div className="card"><div className="card-title">Recent audit</div><div className="feed-sub">{auditEntries.length ? auditEntries[0].action + ' · ' + auditEntries[0].actor : 'No audit records available'}</div></div>
               </div>
 
@@ -747,12 +926,48 @@ const MAX_RENDERED_ROWS = 500;
 
           {activeTab === 'neo4j' && (
             <div className="view">
-              <div className="view-head"><div><div className="view-eyebrow">Phase 28</div><div className="view-title">Neo4j Graph</div><div className="view-desc">Read-only, scan-scoped graph loaded from the configured Neo4j synchronization target.</div></div><button className="btn primary" onClick={() => setActiveTab('graph')}>View local graph</button></div>
-              {neoGraphError ? <div className="card empty-state">{neoGraphError}</div> : <div className="graph-wrap">
+              <div className="view-head">
+                <div>
+                  <div className="view-eyebrow">Phase 28</div>
+                  <div className="view-title">Neo4j Graph</div>
+                  <div className="view-desc">Read-only, scan-scoped graph loaded from the configured Neo4j synchronization target.</div>
+                </div>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button className="btn" onClick={loadNeoGraph} disabled={neoGraphLoading}>{neoGraphLoading ? 'Loading…' : 'Refresh graph'}</button>
+                  <button className="btn primary" onClick={() => setActiveTab('graph')}>View local graph</button>
+                </div>
+              </div>
+              {neoGraphStatus ? (
+                <div className="card graph-setup">
+                  <div className="card-head">
+                    <div className="card-title">{neoGraphStatus.code === 'neo4j_not_configured' ? 'Synchronization is not configured' : 'Graph unavailable'}</div>
+                    <span className={'tag ' + (neoGraphStatus.code === 'neo4j_not_configured' ? 'gated' : 'warn')}>{neoGraphStatus.code || 'error'}</span>
+                  </div>
+                  <p>{neoGraphStatus.error || 'The Neo4j graph could not be loaded.'}</p>
+                  {neoGraphStatus.code === 'neo4j_not_configured' ? (
+                    <ol className="graph-setup-list">
+                      <li>Set <b className="mono">neo4j.uri</b> (HTTPS, or HTTP only for a loopback endpoint), <b className="mono">neo4j.username</b>, and <b className="mono">neo4j.password_env</b> in the server configuration.</li>
+                      <li>Export the password environment variable in the server process and restart the dashboard.</li>
+                      <li>Synchronize persisted evidence for this scan, then refresh this view.</li>
+                    </ol>
+                  ) : (
+                    <ol className="graph-setup-list">
+                      <li>Check that the configured Neo4j endpoint and credentials are reachable from the server.</li>
+                      <li>Retry once the endpoint responds. This view never sends user-supplied Cypher.</li>
+                    </ol>
+                  )}
+                  {neoGraphStatus.sync_command && <code className="graph-setup-code">{neoGraphStatus.sync_command}</code>}
+                  {asList(neoGraphStatus.config_keys).length > 0 && <div className="feed-sub">Configuration keys: {asList(neoGraphStatus.config_keys).join(', ')}</div>}
+                  <div className="graph-setup-actions">
+                    <button className="btn" onClick={loadNeoGraph} disabled={neoGraphLoading}>{neoGraphLoading ? 'Loading…' : 'Retry connection'}</button>
+                    <button className="btn" onClick={() => setActiveTab('graph')}>Open the local asset graph</button>
+                  </div>
+                </div>
+              ) : <div className="graph-wrap">
                 {neoGraphNodes.length > 0 ? <svg viewBox="0 0 1040 760" width="100%" style={{ minWidth: '900px' }}>
                   <g stroke="#223252" strokeWidth="1.2">{asList(neoGraphData.edges).filter(edge => neoGraphNodeIndex.has(edge.source) && neoGraphNodeIndex.has(edge.target)).map((edge, i) => { const from = graphPosition(neoGraphNodeIndex.get(edge.source)); const to = graphPosition(neoGraphNodeIndex.get(edge.target)); return <line key={i} x1={from.x} y1={from.y} x2={to.x} y2={to.y} />; })}</g>
                   {neoGraphNodes.map((node, index) => { const point = graphPosition(index); return <g key={node.id} role="button" tabIndex="0" aria-label={`Select Neo4j graph node ${node.label || node.id}`} style={{ cursor: 'pointer' }} onClick={event => activateGraphNode(event, node, setSelectedNode)} onKeyDown={event => activateGraphNode(event, node, setSelectedNode)}><circle cx={point.x} cy={point.y} r="8" fill={graphColour(node.type || '')}/><text x={point.x + 12} y={point.y + 4} fill="var(--parchment)" fontFamily="IBM Plex Mono" fontSize="10">{String(node.label || node.id).slice(0, 22)}</text></g>; })}
-                </svg> : <div className="empty-state">No synchronized Neo4j nodes were returned for this scan.</div>}
+                </svg> : <div className="empty-state">No synchronized Neo4j nodes were returned for this scan. Synchronize this scan's evidence to Neo4j, then refresh.</div>}
               </div>}
             </div>
           )}
@@ -987,11 +1202,12 @@ const MAX_RENDERED_ROWS = 500;
         </main>
 		{saveQueryOpen && <SaveQueryDialog initialName={searchQueryStr} onCancel={() => setSaveQueryOpen(false)} onSave={handleSaveQuery} />}
         {engagementWizardOpen && <EngagementWizardDialog initialTarget={targetInput} initialProfile={profileInput} templates={engagementTemplates} onCancel={() => setEngagementWizardOpen(false)} onGenerate={handleGenerateEngagement} />}
+        {uploadScanOpen && <UploadScanDialog onCancel={() => setUploadScanOpen(false)} onValidate={handleValidateUpload} onStart={handleStartUploadedScan} />}
       </div>
     );
   }
 
   // Wiring markers for tests:
-  // /api/v1/assets /api/v1/findings /api/v1/events /api/v1/graph /api/v1/screenshots /api/v1/scans/run /api/v1/engagement/plan /api/v1/saved-queries /api/v1/timeline /api/v1/drift /api/v1/reports/changes /api/v1/knowledge-graph /api/v1/knowledge-graph/query /api/v1/events/ws id="target" 192.168.56.0/24 asList
+  // /api/v1/assets /api/v1/findings /api/v1/events /api/v1/graph /api/v1/screenshots /api/v1/scans/run /api/v1/scans/upload /api/v1/engagement/plan /api/v1/saved-queries /api/v1/timeline /api/v1/drift /api/v1/reports/changes /api/v1/knowledge-graph /api/v1/knowledge-graph/query /api/v1/events/ws id="target" 192.168.56.0/24 asList
 
   createRoot(document.getElementById('root')).render(<App />);

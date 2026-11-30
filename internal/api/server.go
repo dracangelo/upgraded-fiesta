@@ -148,6 +148,7 @@ func (s *Server) ListenAndServe(ctx context.Context) error {
 	mux.HandleFunc("/api/v1/engagements", s.handleEngagements)
 	mux.HandleFunc("/api/v1/scans", s.handleScans)
 	mux.HandleFunc("/api/v1/scans/run", s.handleRunScan)
+	mux.HandleFunc("/api/v1/scans/upload", s.handleUploadScan)
 	mux.HandleFunc("/api/v1/scans/pause", s.handlePauseScan)
 	mux.HandleFunc("/api/v1/scans/resume", s.handleResumeScan)
 	mux.HandleFunc("/api/v1/metrics", s.handleMetrics)
@@ -764,10 +765,24 @@ func (s *Server) handleRunScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.startScan(scanID, target, scanCfg)
+
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"status":  "dispatched",
+		"scan_id": scanID,
+		"target":  target,
+		"profile": profile,
+	})
+}
+
+// startScan broadcasts a dispatched scan and runs it against the server's
+// datastore. Callers must validate scope, authorization, and configuration
+// first; this helper performs no policy checks of its own.
+func (s *Server) startScan(scanID, target string, cfg models.Config) {
 	s.BroadcastEvent(models.Event{ScanID: scanID, Type: "scan.dispatched", Target: target})
 
-	go func(sID string, tgt string, cfg models.Config) {
-		runner := engine.New(cfg, s.db)
+	go func(sID string, tgt string, scanCfg models.Config) {
+		runner := engine.New(scanCfg, s.db)
 		scanCtx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
 
@@ -779,13 +794,92 @@ func (s *Server) handleRunScan(w http.ResponseWriter, r *http.Request) {
 			log.Printf("[ENGINE] Scan completed (%s) for target %s", sID, tgt)
 			s.BroadcastEvent(models.Event{ScanID: sID, Type: "scan.completed", Target: tgt})
 		}
-	}(scanID, target, scanCfg)
+	}(scanID, target, cfg)
+}
+
+// maxUploadedScanConfigBytes bounds the YAML document accepted by the local
+// operator console. Real engagement configurations are a few kilobytes.
+const maxUploadedScanConfigBytes = 512 << 10
+
+type uploadScanRequest struct {
+	Config       string `json:"config"`
+	ScanID       string `json:"scan_id"`
+	ValidateOnly bool   `json:"validate_only"`
+}
+
+// handleUploadScan validates an operator-supplied YAML configuration with the
+// same constrained loader as the CLI and optionally starts it. The server stays
+// the scope authority: every target named by the document must already be in
+// the configured allowed-targets list, and the document can never widen it.
+func (s *Server) handleUploadScan(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxUploadedScanConfigBytes)
+	var req uploadScanRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, `{"error":"invalid scan configuration upload (512 KiB limit)"}`, http.StatusBadRequest)
+		return
+	}
+	if strings.TrimSpace(req.Config) == "" {
+		http.Error(w, `{"error":"configuration is required"}`, http.StatusBadRequest)
+		return
+	}
+
+	cfg, err := config.Parse([]byte(req.Config), "")
+	if err != nil {
+		http.Error(w, fmt.Sprintf(`{"error":%q}`, "configuration rejected: "+err.Error()), http.StatusBadRequest)
+		return
+	}
+
+	s.mu.RLock()
+	serverCfg := s.cfg
+	s.mu.RUnlock()
+	if strings.TrimSpace(serverCfg.Scope.Authorization) == "" {
+		http.Error(w, `{"error":"server scan configuration is missing scope.authorization"}`, http.StatusPreconditionFailed)
+		return
+	}
+	serverScope := scope.New(serverCfg.Scope.AllowedTargets)
+	for _, target := range cfg.Scan.Targets {
+		if !serverScope.Allowed(target) {
+			http.Error(w, fmt.Sprintf(`{"error":%q}`, fmt.Sprintf("target %q is outside the server's authorized scope", target)), http.StatusForbidden)
+			return
+		}
+	}
+	cfg.Scope.AllowedTargets = append([]string(nil), serverCfg.Scope.AllowedTargets...)
+
+	if req.ValidateOnly {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"status":        "validated",
+			"targets":       cfg.Scan.Targets,
+			"profile":       cfg.Scan.Profile,
+			"authorization": cfg.Scope.Authorization,
+		})
+		return
+	}
+
+	if err := s.db.Migrate(r.Context()); err != nil {
+		http.Error(w, fmt.Sprintf(`{"error":"db migrate: %v"}`, err), http.StatusInternalServerError)
+		return
+	}
+	scanID := strings.TrimSpace(req.ScanID)
+	if scanID == "" {
+		scanID = fmt.Sprintf("scan-%d", time.Now().Unix())
+	}
+	target := strings.Join(cfg.Scan.Targets, ", ")
+	s.startScan(scanID, target, cfg)
 
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"status":  "dispatched",
-		"scan_id": scanID,
-		"target":  target,
-		"profile": profile,
+		"status":        "dispatched",
+		"scan_id":       scanID,
+		"target":        target,
+		"targets":       cfg.Scan.Targets,
+		"profile":       cfg.Scan.Profile,
+		"authorization": cfg.Scope.Authorization,
 	})
 }
 
@@ -1202,6 +1296,22 @@ func (s *Server) handleGraph(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(graph)
 }
 
+// neo4jGraphError is the JSON shape returned when the read-only Neo4j graph
+// view cannot load. It names the configuration the operator must supply so the
+// dashboard can show guidance instead of an opaque failure.
+type neo4jGraphError struct {
+	Error       string   `json:"error"`
+	Code        string   `json:"code"`
+	ConfigKeys  []string `json:"config_keys,omitempty"`
+	SyncCommand string   `json:"sync_command,omitempty"`
+}
+
+func writeNeo4jGraphError(w http.ResponseWriter, status int, payload neo4jGraphError) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
 // handleNeo4jGraph retrieves a fixed, read-only graph for one scan from the
 // operator-configured Neo4j instance. It is requested only by the dedicated
 // dashboard view; arbitrary Cypher is intentionally unsupported.
@@ -1213,12 +1323,21 @@ func (s *Server) handleNeo4jGraph(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.cfg.Neo4j.URI == "" {
-		http.Error(w, `{"error":"Neo4j synchronization is not configured"}`, http.StatusServiceUnavailable)
+		writeNeo4jGraphError(w, http.StatusServiceUnavailable, neo4jGraphError{
+			Error:       "Neo4j synchronization is not configured",
+			Code:        "neo4j_not_configured",
+			ConfigKeys:  []string{"neo4j.uri", "neo4j.username", "neo4j.password_env"},
+			SyncCommand: "make sync-neo4j CONFIG=<config> SCAN_ID=" + scanID,
+		})
 		return
 	}
 	password := os.Getenv(s.cfg.Neo4j.PasswordEnv)
 	if password == "" {
-		http.Error(w, `{"error":"Neo4j password environment variable is unavailable"}`, http.StatusServiceUnavailable)
+		writeNeo4jGraphError(w, http.StatusServiceUnavailable, neo4jGraphError{
+			Error:      fmt.Sprintf("Neo4j password environment variable %s is unavailable", s.cfg.Neo4j.PasswordEnv),
+			Code:       "neo4j_password_unavailable",
+			ConfigKeys: []string{s.cfg.Neo4j.PasswordEnv},
+		})
 		return
 	}
 	graph, err := store.NewNeo4jStore(s.cfg.Neo4j.URI, s.cfg.Neo4j.Username, password).LoadScanGraph(r.Context(), scanID)

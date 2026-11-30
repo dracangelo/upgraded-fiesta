@@ -34,8 +34,12 @@ behavior. All discovered targets are rechecked against scope.</p>
 <p>Discovery supports bounded CIDR expansion, DNS records, reverse and
 wildcard DNS, RDAP, optional ICMP/TCP/UDP liveness, IPv6, ARP, virtual
 hosts, and offline imports for passive DNS, certificate transparency,
-packet traits, and historical URLs. Timeouts are not treated as proof
-that a host is dead.</p>
+packet traits, and historical URLs. With
+<code>discovery.enable_live_historical_harvest</code>, bounded live
+harvests cover the Wayback CDX API, the Common Crawl index (collection
+metadata plus one result page), and the OTX URL list, always limited to
+in-scope hosts. Timeouts are not treated as proof that a host is
+dead.</p>
 <h2 id="port-and-service-enumeration">Port and service enumeration</h2>
 <p>TCP connect and UDP scanning are bounded by configured ports,
 timeouts, and per-host concurrency. Banner and protocol responses feed
@@ -58,16 +62,21 @@ indicators; it does not claim active vulnerability exploitation.</p>
 <h2 id="specialized-protocols">Specialized protocols</h2>
 <p>Opt-in modules cover SMB/LDAP/SNMP capability discovery,
 cloud/container and database endpoints, and read-only SSH/FTP/SMTP
-capabilities. Configure each family independently and provide
-credentials only through environment or secret-manager references where
-supported.</p>
+capabilities. SSH enumeration records the server identification and the
+KEX, host-key, cipher, MAC, and compression algorithms from its KEXINIT
+and reports publicly deprecated algorithms. Configure each family
+independently and provide credentials only through environment or
+secret-manager references where supported.</p>
 <h2 id="passive-intelligence">Passive intelligence</h2>
 <p>Supported providers include VirusTotal, Shodan, Censys,
 SecurityTrails, FOFA, Hunter.io, WhoisXML API, Have I Been Pwned,
 GitHub, GitLab, DNSDB, CIRCL CVE Search, and configured
 offline/unauthenticated sources. Provider controls offer enable
 overrides, version pins, pacing, retry bounds, quota discovery, and
-local or explicit remote diagnostics.</p>
+local or explicit remote diagnostics. A validated provider response can
+be reused within <code>passive_intel.cache_ttl_seconds</code> (default
+300; <code>0</code> disables reuse), and a cached body is still recorded
+as this scan's evidence with its provider attribution.</p>
 <h2 id="advanced-enumeration">Advanced enumeration</h2>
 <p>The enumeration pipeline additionally provides:</p>
 <ul>

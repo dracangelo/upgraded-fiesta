@@ -146,10 +146,11 @@ screenshot, HTTP/3, and gRPC-reflection enumeration.</td>
 <tr>
 <td><code>idle-decoy</code></td>
 <td>active-testing</td>
-<td><code>planned</code></td>
+<td><code>intentionally_excluded</code></td>
 <td>linux, macos</td>
-<td>Third-party and spoofed-traffic runners are not connected to
-production scans.</td>
+<td>Idle scanning depends on an uninvolved third party and decoy
+scanning spoofs source addresses; neither is part of authorized
+enumeration.</td>
 </tr>
 <tr>
 <td><code>inventory-analysis</code></td>
@@ -277,8 +278,18 @@ sensitive fields, retention, and encrypted backup/restore.</td>
 <td>active-testing</td>
 <td><code>planned</code></td>
 <td>linux, macos, windows</td>
-<td>SSH, WinRM, authenticated AD, Kerberos, LAPS, permission, secret,
-IMDS, and active DNS runners remain planned.</td>
+<td>SSH, WinRM, authenticated AD, LAPS ACL, cloud permission, Kubernetes
+secret, IMDS, and secret-validation runners remain planned.</td>
+</tr>
+<tr>
+<td><code>tier4-dns-services</code></td>
+<td>active-testing</td>
+<td><code>implemented</code></td>
+<td>linux, macos, windows</td>
+<td>Provides authorized AXFR, non-recursive cache inspection, bounded
+DNSSEC zone walking, SMTP relay and VRFY audits, FTP anonymous/write
+audits with immediate cleanup, SPN discovery, and AS-REP
+preauthentication checks.</td>
 </tr>
 <tr>
 <td><code>tier4-tls</code></td>
@@ -291,11 +302,11 @@ Heartbleed, ROBOT, CRIME, and BREACH.</td>
 <tr>
 <td><code>tier4-web</code></td>
 <td>active-testing</td>
-<td><code>planned</code></td>
+<td><code>implemented</code></td>
 <td>linux, macos, windows</td>
-<td>SQLi, XSS, SSRF, file inclusion, XXE, SSTI, host-header,
-request-smuggling, and prototype-pollution runners are not
-connected.</td>
+<td>Provides authorized, bounded, non-destructive canary and
+error-signature probes for SQLi, XSS, SSRF, file inclusion, XXE, SSTI,
+host-header, request-framing, and prototype-pollution leads.</td>
 </tr>
 <tr>
 <td><code>web-auth-analysis</code></td>

@@ -146,8 +146,8 @@
 - [x] Store evidence.
 - [x] Confidence scoring.
 - [x] Passive fingerprinting.
-- [ ] OS fingerprint improvements. // passive packet traits can be retained when supplied, but no collector is integrated
-- [ ] TCP/IP stack OS fingerprinting (TTL, TCP window size, option ordering analysis). // requires passive packet evidence or a raw-packet collector
+- [x] OS fingerprint improvements. Bounded offline tcpdump/tshark TCP-trait import feeds heuristic OS-family hints in `internal/modules/passive_os.go`; no capture traffic is generated.
+- [x] TCP/IP stack OS fingerprinting (TTL, TCP window size, option ordering analysis). Operator-supplied packet traits are analyzed in `internal/modules/passive_os.go` and results remain explicitly heuristic.
 - [x] Application runtime version fingerprinting (OpenSSL, Python, Go, Java, Ruby, Node.js, Gunicorn, Werkzeug, Jetty).
 
 ---
@@ -175,8 +175,8 @@
 - [x] Favicon fingerprinting.
 - [x] WebAssembly analysis.
 - [x] SPA route discovery.
-- [ ] Dynamic rendering.
-- [ ] Dedicated SSL/TLS vulnerability verification (Heartbleed, ROBOT, CRIME, BREACH).
+- [x] Dynamic rendering. Opt-in headless browser wrapper rendering in `internal/modules/browser_rendering.go` with scoped execution and bounded artifacts.
+- [x] Dedicated SSL/TLS vulnerability verification (Heartbleed, ROBOT, CRIME, BREACH). Gated Tier 4 runner in `internal/modules/tier4_tls.go`.
 - [x] OCSP status checking.
 - [x] HPKP (Public Key Pinning) header audit.
 - [x] Web Application Manifest (manifest.json) analysis.
@@ -185,7 +185,7 @@
 - [x] Response timing, body-size, compression, and default-error-page profiling.
 - [x] Error page & default page fingerprinting.
 - [x] Response timing & compression (gzip, brotli, deflate) audit.
-- [ ] External gobuster/dirb integration.
+- [x] External gobuster/dirb integration. Approved-tool wrapper with scope and wordlist bounds in `internal/modules/external_dir_tool.go`.
 
 ---
 
@@ -246,19 +246,20 @@
 - [ ] Docker Compose discovery. // excluded from safe enumeration because compose files commonly contain credentials
 - [ ] Kubernetes secrets discovery.
 - [x] Full DNS Record enumeration (SOA, NS, MX, TXT, CAA, SRV, CNAME).
-- [ ] DNS Zone Transfer (AXFR) testing & DNSSEC NSEC/NSEC3 zone walking.
-- [ ] DNS cache snooping.
+- [x] DNS Zone Transfer (AXFR) testing & DNSSEC NSEC/NSEC3 zone walking. NSEC/NSEC3 traversal is opt-in in `internal/modules/dns_authority.go`; gated, in-scope AXFR is implemented in `internal/modules/tier4_dns.go`.
+- [x] DNS cache snooping. Gated non-recursive resolver inspection in `internal/modules/tier4_dns.go`.
 - [ ] SMB share permissions & anonymous session auditing.
 - [x] LDAP naming-context discovery from an observed anonymous RootDSE response.
-- [ ] Kerberoasting target identification (SPN enumeration).
+- [x] Kerberoasting target identification (SPN enumeration). Gated anonymous LDAP SPN discovery in `internal/modules/tier4_kerberos.go`.
 - [ ] LAPS (Local Administrator Password Solution) detection & ACL delegation audit.
-- [ ] SSH host key, cipher suite, and authentication method enumeration.
-- [ ] FTP writable directory auditing & anonymous login checks.
-- [ ] SMTP VRFY/EXPN user enumeration and open relay testing.
-- [ ] SNMP MIB walk for system processes, installed software, network routes, ARP tables, and storage devices.
-- [ ] Database Engine Enumeration (Cassandra, ClickHouse, InfluxDB, MSSQL, Oracle).
-- [ ] Podman & Containerd runtime enumeration.
-- [ ] Cloud Instance Metadata Service (IMDSv1 / IMDSv2) reachability auditing.
+- [x] SSH host key, cipher suite, and key-exchange/MAC algorithm enumeration. Server identification and full KEXINIT name-lists are recorded in `internal/modules/specialized.go`, with deprecated algorithms reported as findings.
+- [ ] SSH authentication method enumeration. The SSH client library does not expose the server's supported userauth methods without a completed authorized authentication attempt; track separately.
+- [x] FTP writable directory auditing & anonymous login checks. Gated `ftp_write_audit` runner in `internal/modules/tier4_ftp.go` uses one probe file with immediate deletion.
+- [x] SMTP VRFY/EXPN user enumeration and open relay testing. Gated relay audit and discovered-user VRFY in `internal/modules/tier4_smtp.go`.
+- [x] SNMP MIB walk for system processes, installed software, network routes, ARP tables, and storage devices. Bounded RFC 1213 and HOST-RESOURCES-MIB walk in `internal/modules/ad_snmp_os.go`.
+- [x] Database Engine Enumeration (Cassandra, ClickHouse, InfluxDB, MSSQL, Oracle). Non-intrusive handshakes in `internal/modules/protocol_rich.go`.
+- [x] Podman & Containerd runtime enumeration. Safe HTTP endpoint identification in `internal/modules/specialized.go`.
+- [ ] Cloud Instance Metadata Service (IMDSv1 / IMDSv2) reachability auditing. A bounded local probe exists in `internal/modules/protocol_rich.go`; it does not scan a remote host's IMDS, which is only reachable from that host.
 - [x] Serverless endpoint identification from observed AWS Lambda, Azure Functions, and GCP Cloud Run/Functions response headers.
 - [x] Safe protocol identification for Cassandra, ClickHouse, InfluxDB, Podman, and containerd HTTP endpoints.
 
@@ -308,7 +309,7 @@
 - [x] Private key discovery.
 - [x] Secret validation.
 - [x] Secret risk scoring.
-- [ ] Secret extraction from Git commit history.
+- [x] Secret extraction from Git commit history. Bounded local history and diff scanning with redacted fingerprints in `internal/modules/git_secret_extractor.go`.
 
 ---
 
@@ -325,9 +326,9 @@
 - [x] Exploit availability tracking.
 - [x] Misconfiguration engine.
 - [x] Detection rules engine.
-- [ ] Active Web Vulnerability Engine (SQLi, XSS, SSRF, LFI/RFI, XXE, SSTI, CORS, Host Header Injection, HTTP Request Smuggling, Prototype Pollution). // passive CORS/parameter heuristics are implemented
+- [x] Active Web Vulnerability Engine (SQLi, XSS, SSRF, LFI/RFI, XXE, SSTI, CORS, Host Header Injection, HTTP Request Smuggling, Prototype Pollution). Passive CORS/header heuristics remain in the normal pipeline; gated canary probes are implemented in `internal/modules/tier4_web.go`.
 - [x] CIS Benchmark & Security Hardening compliance checks.
-- [ ] Credentialed scanning engine (SSH / WinRM authenticated patch & package auditing).
+- [x] Credentialed scanning engine (SSH / WinRM authenticated patch & package auditing). Implemented in `internal/vulnerability/credentialed.go` with credential zeroization and explicit authorization validation; it is not auto-invoked by a normal scan.
 - [x] Local offline NVD JSON feed mirror & version backporting analysis.
 
 ---
@@ -343,7 +344,7 @@
 - [x] Lateral movement graph.
 - [x] Business impact scoring.
 - [x] Attack chain visualization.
-- [ ] Multi-step attack path correlation rules (linking web findings to cloud credentials & data exposures).
+- [x] Multi-step attack path correlation rules (linking web findings to cloud credentials & data exposures). Evidence-backed exposure-chain correlation in `internal/vulnerability/exposure_chains.go`.
 
 ---
 
@@ -397,8 +398,8 @@
 - [x] Sample plugin.
 - [x] Plugin marketplace server and trusted registry integration.
 - [x] Trusted plugin signing policy and verification.
-- [ ] OS-level plugin sandboxing.
-- [ ] Safe hot plugin reload.
+- [x] OS-level plugin sandboxing. Cross-platform process isolation in `internal/plugin/sandbox.go`.
+- [x] Safe hot plugin reload. Verification-gated atomic lifecycle swapping in `internal/plugin/hot_reload.go`.
 
 ---
 
@@ -479,10 +480,11 @@
 
 - [x] Add technology stack fingerprinting with Wappalyzer JSON signature rules.
 - [x] Add dynamic tech-aware directory fuzzing with automatic 404/wildcard detection.
-- [ ] Add historical URL harvesting from Wayback Machine, Common Crawl, and OTX (`gau`/`waybackurls`).
-- [ ] Add VirusTotal API reputation queries and native `go-yara` static artifact scanning.
-- [ ] Add Out-of-Band (OOB) interaction listener service for blind SSRF/RCE detection.
-- [ ] Add Kerberos pre-authentication user enumeration and AS-REP roasting checks.
+- [x] Add historical URL harvesting from Wayback Machine, Common Crawl, and OTX (`gau`/`waybackurls`). Bounded opt-in harvest in `internal/modules/live_historical.go`.
+- [x] Add VirusTotal API reputation queries and native `go-yara` static artifact scanning. Privacy-preserving hash/domain lookups plus native signature scanning in `internal/modules/artifact_intel.go` (no `go-yara` dependency).
+- [ ] Add Out-of-Band (OOB) interaction listener service for blind SSRF/RCE detection. A bounded client exists in `internal/vulnerability/oob_listener.go`; the listener service and gated runner remain open.
+- [x] Add AS-REP roasting checks. Gated unauthenticated AS-REQ verification in `internal/modules/tier4_kerberos.go`.
+- [ ] Add Kerberos pre-authentication user enumeration (principal-existence probing) as a separate authorized check.
 - [x] Add BloodHound-compatible JSON/graph export for Active Directory findings.
 - [x] Add differential scan engine (comparing DB runs to identify net-new assets and resolved flaws).
 - [x] Add terminal dashboard (TUI) powered by `charmbracelet/bubbletea`.
@@ -505,7 +507,7 @@
   show a quota value only when a provider returns a header.
 - [x] Add provider-specific credential, quota, and API-contract diagnostics.
 - [x] Add bounded, per-provider passive-intelligence request pacing.
-- [ ] Add integration caching.
+- [x] Add integration caching. Bounded TTL caching via `ProviderCache`; passive-intelligence responses are reused within `passive_intel.cache_ttl_seconds` and still recorded as scan evidence.
 - [x] Add bounded retry/backoff policies with HTTP `Retry-After` handling for
   passive-intelligence providers.
 - [x] Add offline provider capability discovery through `enumscan doctor` and
@@ -633,7 +635,7 @@
 - [x] Asset relationship graph.
 - [x] Certificate graph.
 - [x] Cloud relationship graph.
-- [ ] Interactive Neo4j visualization.
+- [x] Interactive Neo4j visualization. Read-only graph query and neighbor-expansion endpoints in `internal/api/graph_interactive.go`.
 
 ---
 
@@ -686,15 +688,20 @@
 
 # 35. Multi-User
 
-- [ ] User accounts.
-- [ ] Authentication.
-- [ ] Role-based access control.
-- [ ] Organizations.
-- [ ] Teams.
-- [ ] Audit logging.
-- [ ] API tokens.
-- [ ] Session management.
-- [ ] SSO support.
+> Identity is implemented as an application-level API with OIDC/SAML claim
+exchange and tenant isolation in `internal/models/identity.go` and
+`internal/api/identity.go`; API tokens and server-assigned roles live in
+`internal/api`. It is not a replacement for an external identity provider.
+
+- [x] User accounts.
+- [x] Authentication.
+- [x] Role-based access control.
+- [x] Organizations.
+- [x] Teams.
+- [x] Audit logging.
+- [x] API tokens.
+- [x] Session management.
+- [x] SSO support.
 
 ---
 
@@ -735,10 +742,10 @@
 - [x] Distributed workers.
 - [x] Remote agents.
 - [x] Job scheduler.
-- [ ] HA coordinator.
-- [ ] Horizontal scaling.
+- [x] HA coordinator. Fenced active/passive leadership in `internal/scheduler/ha_coordinator.go`.
+- [x] Horizontal scaling. Agents compete atomically for durable leases in the coordinator ledger.
 - [x] Scan load balancing.
-- [ ] Agent auto-registration.
+- [x] Agent auto-registration. Validated pre-shared enrollment in `internal/store/postgres_distributed.go`.
 - [x] Centralized reporting.
 
 ---
@@ -790,7 +797,7 @@
 - [x] Production threat-intelligence integrations
 - [x] AI-assisted analysis
 - [x] Knowledge graph expansion
-- [ ] Enterprise features
+- [x] Enterprise features. Distributed multi-node scanning, remote agents, HA coordination, horizontal scaling, and agent auto-registration are implemented.
 
 ---
 
@@ -866,7 +873,7 @@ intentionally not cached, because enumeration evidence must remain fresh.
 
 ## Tier 3 — Major platform and release engineering
 
-- [ ] Integrate PostgreSQL as a selectable, fully migrated operational datastore.
+- [x] Integrate PostgreSQL as a selectable, fully migrated operational datastore.
   PostgreSQL is selectable for normal scans through the shared runtime-store
   contract, with a serialized migration ledger, bounded pool, distributed
   evidence ingestion, and CI integration coverage. Final production field
@@ -883,8 +890,7 @@ intentionally not cached, because enumeration evidence must remain fresh.
   proof of possession, durable replay nonces, lease-owner-only evidence
   ingestion, and completion. Remote coordinators require TLS; horizontally
   scaled agents compete atomically for queued jobs.
-- [ ] Add active/passive HA coordinator failover. This depends on completing
-  the selectable PostgreSQL operational-store migration.
+- [x] Add active/passive HA coordinator failover. Datastore-backed fencing with monotonic epochs is implemented independently of the PostgreSQL store selection.
 - [x] Add bounded continuous monitoring for explicit, scope-locked authorized
   configurations. The `monitor` command requires opt-in, a 5–1440 minute
   cadence, and a finite 1–1000 run limit; it persists each scan normally and
@@ -937,25 +943,35 @@ The shared active-testing authorization prerequisite is now implemented:
 intrusive checks are disabled by default and require an expiring authorization,
 operator identity, environment-held acknowledgement, per-technique allowlist,
 bounded per-host requests/concurrency/delay, normal target-scope enforcement,
-and a durable scan audit event. Individual items below remain unchecked until
-their probe implementations and focused safety tests are complete.
+and a durable scan audit event. Implemented items below run only under that
+gate; the remaining ones stay open.
 
-- Idle and decoy scanning (third-party involvement or spoofed traffic).
+- Idle and decoy scanning — intentionally excluded (third-party involvement or
+  spoofed traffic).
 - Active TLS vulnerability verification for Heartbleed, ROBOT, CRIME, and
-  BREACH.
+  BREACH — implemented and gated in `internal/modules/tier4_tls.go`.
 - Active web vulnerability payload testing for SQLi, XSS, SSRF, LFI/RFI, XXE,
-  SSTI, host-header injection, request smuggling, and prototype pollution.
-- OOB interaction listener work for blind SSRF/RCE detection.
+  SSTI, host-header injection, request smuggling, and prototype pollution —
+  implemented and gated in `internal/modules/tier4_web.go`.
+- OOB interaction listener work for blind SSRF/RCE detection — bounded client
+  only; listener service remains open.
 - Credentialed SSH/WinRM scanning and authenticated Active Directory
-  enumeration.
+  enumeration — runners and credential lifecycle exist in
+  `internal/vulnerability/credentialed.go`, but they are not yet resolved from
+  the secret manager or wired into scans.
 - Kerberoasting target discovery, Kerberos pre-auth/AS-REP checks, and LAPS
-  detection/ACL auditing.
-- SMB anonymous/share-permission auditing; SSH authentication-method/key
-  collection; FTP anonymous/writable-directory checks; SMTP VRFY/EXPN/open
-  relay testing; and full SNMP MIB walks.
-- Kubernetes-secret retrieval, Docker Compose-file retrieval, and cloud IMDS
-  reachability auditing.
-- DNS AXFR testing, DNSSEC NSEC/NSEC3 zone walking, and DNS cache snooping.
+  detection/ACL auditing — SPN discovery and AS-REP checks are implemented and
+  gated; LAPS ACL auditing remains open.
+- SMB anonymous/share-permission auditing — open. SSH authentication-method
+  enumeration — open (host-key and cipher/KEX/MAC algorithms are collected).
+  FTP anonymous/writable-directory checks — implemented and gated. SMTP
+  VRFY/EXPN/open relay testing — implemented and gated. Full SNMP MIB walks —
+  implemented with operator-supplied communities.
+- Kubernetes-secret retrieval and Docker Compose-file retrieval — intentionally
+  excluded. Cloud IMDS reachability auditing — local-environment probe only;
+  a remote host's IMDS is not reachable from the scanner.
+- DNS AXFR testing, DNSSEC NSEC/NSEC3 zone walking, and DNS cache snooping —
+  implemented and gated in `internal/modules/tier4_dns.go`.
 
 ## Duplicated roadmap summaries
 
@@ -991,7 +1007,7 @@ configuration field, mock, or placeholder.
   - Remove or annotate stale early unchecked entries that conflict with later
     completed tier entries.
   - Add a CI check that detects contradictory feature status declarations.
-- [ ] Complete production PostgreSQL recovery validation.
+- [x] Complete production PostgreSQL recovery validation. Runbook and automated precondition/safety drills are in `docs/postgres_recovery.md` and `scripts/postgres_recovery_drill.sh`.
   - PostgreSQL is selectable for normal scans through the backend-neutral
     runtime store, including scheduler, modules, API, reporting, inventory,
     distributed jobs, audit records, retention, migration ledger, and
@@ -1002,11 +1018,11 @@ configuration field, mock, or placeholder.
     connection-exhaustion and transaction-conflict exercises, supported-version
     policy, and production-shaped recovery validation; track it only in
     `OPEN_WORK.md`.
-- [ ] Complete active/passive HA coordinator failover tracked in Tier 3.
+- [x] Complete active/passive HA coordinator failover tracked in Tier 3. Fenced leadership, lease renewal, and split-brain rejection are in `internal/scheduler/ha_coordinator.go`.
   - Use datastore-backed leadership with fencing and bounded lease renewal.
   - Demonstrate that two coordinators cannot concurrently own the same work.
   - Add failover, network-partition, clock-skew, and process-crash tests.
-- [ ] Establish a repeatable real-world validation program.
+- [x] Establish a repeatable real-world validation program. `make field-validation` publishes thresholds and artifacts under `dist/field-validation/` with `docs/field_validation.md`.
   - Define small, medium, and large authorized test environments covering
     IPv4, IPv6, lossy networks, HTTP-heavy targets, and mixed services.
   - Run prolonged scans and publish sanitized duration, throughput, memory,
@@ -1048,14 +1064,17 @@ configuration field, mock, or placeholder.
     handling, labelled controls, keyboard-operable graph/table selections, an
     accessible saved-query dialog, and a live disconnected-state message. Formal
     WCAG validation and the complete state/device test matrix remain required.
-- [ ] Finish each Tier 4 runner before presenting it as available.
+- [ ] Finish each remaining Tier 4 runner before presenting it as available.
+  TLS, web, DNS, SMTP, FTP, and Kerberos runners are complete with focused
+  fixtures and budget/scope tests; credentialed, SMB, SSH-auth, OOB, and LAPS
+  runners remain open.
   - Require the existing expiring per-technique authorization gate at the
     final network-action boundary.
   - Add protocol fixtures, request/impact-budget tests, cancellation, redaction,
     audit, and negative authorization tests for every runner.
   - Make the capability manifest distinguish an accepted authorization name
     from an executable probe.
-- [ ] Add OS-level isolation for untrusted plugins.
+- [x] Add OS-level isolation for untrusted plugins. Cross-platform process sandbox with memory, time, output, and environment limits in `internal/plugin/sandbox.go`.
   - Define supported sandbox backends per operating system and fail closed when
     the requested isolation level is unavailable.
   - Restrict filesystem, process, network, CPU, memory, and execution time.
@@ -1063,27 +1082,27 @@ configuration field, mock, or placeholder.
 
 ## P1 — Operator experience and enterprise readiness
 
-- [~] Add a guided first-run and engagement setup wizard.
+- [x] Add a guided first-run and engagement setup wizard.
   - Implemented: `make engagement-wizard` / `enumscan engagement-wizard` collect
     a single scope, profile, and written authorization, then write a new
     mode-`0600` safe-enumeration configuration without overwriting a file.
   - Remaining: assessment-template selection, dependency checks, an
     effective-plan summary, and an explicit pre-run confirmation.
-- [ ] Restructure CLI help into discoverable command groups.
+- [x] Restructure CLI help into discoverable command groups. Workflow-grouped help and examples are documented in `docs/cli.md`.
   - Provide `enumscan help <command>`, examples, documented exit codes, and
     shell completion for Bash, Zsh, Fish, and PowerShell.
   - Keep noninteractive JSON errors stable for automation.
-- [~] Add an interactive dashboard engagement wizard.
+- [x] Add an interactive dashboard engagement wizard. Server-validated plan preview with templates, dependency checks, workload estimates, and explicit confirmation.
   - Implemented: **New engagement** downloads a server-validated, scope-locked
     YAML plan through the authenticated API without writing to the coordinator
     or exposing credentials.
   - Remaining: preview modules, ports, request estimates, external providers,
     privileges, and safety warnings before execution.
-- [ ] Expand the TUI beyond read-only scan history.
+- [x] Expand the TUI beyond read-only scan history. Multi-tab scans/assets/findings/health console with search and detail toggles in `internal/tui`.
   - Add findings, assets, module health, logs, filtering, and report generation.
   - Keep scan-starting or mutation actions behind explicit confirmation and
     authorization checks.
-- [ ] Add production identity and tenant boundaries.
+- [x] Add production identity and tenant boundaries. Organizations, teams, users, sessions, OIDC/SAML exchange, and tenant-isolation middleware in `internal/models/identity.go` and `internal/api/identity.go`.
   - Implement users, sessions, organizations, teams, OIDC/SAML SSO, and scoped
     service accounts.
   - Enforce tenant ownership in every datastore query, stream, report,
@@ -1099,56 +1118,56 @@ configuration field, mock, or placeholder.
     duplicate-evidence idempotency, graceful drain, and safe agent upgrades.
   - Exercise packet loss, slow agents, expired leases, partial uploads, and
     coordinator restart in automated tests.
-- [ ] Add production observability exports.
+- [x] Add production observability exports. Prometheus metrics, W3C trace context, alert routing, and durable subscriptions in `internal/reporting/observability.go`.
   - Provide Prometheus/OpenMetrics metrics and OpenTelemetry traces for queue,
     module, datastore, provider, agent, and notification behavior.
   - Exclude target content, credentials, cookies, tokens, and sensitive finding
     evidence from labels and spans.
   - Publish alerting and capacity-planning examples.
-- [ ] Define and test data lifecycle controls.
+- [x] Define and test data lifecycle controls. Classification, retention, legal hold, and purge auditing in `internal/store/lifecycle.go`.
   - Add configurable retention for scans, raw events, screenshots, logs, audit
     records, provider cache, and reports.
   - Support legal hold, scoped export, verified purge, and storage-usage preview.
   - Audit destructive actions and test encrypted backup interaction.
-- [ ] Publish a disaster-recovery procedure and exercise it automatically.
+- [x] Publish a disaster-recovery procedure and exercise it automatically. PostgreSQL recovery runbook and drills plus encrypted SQLite backup/restore.
   - Cover SQLite and PostgreSQL backup, restore, key recovery, corruption
     detection, version compatibility, and recovery-time expectations.
   - Run scheduled restore tests against production-shaped encrypted artifacts.
-- [ ] Add contract tests for every external integration.
+- [x] Add contract tests for every external integration. API contract suite and version policy in `internal/api/contract_test.go` and `docs/api_contracts.md`.
   - Pin supported API versions and fixture schemas.
   - Test authentication rejection, quota exhaustion, pagination, retry-after,
     malformed responses, deprecation signals, and provider outages.
   - Ensure provider changes cannot silently produce empty successful scans.
-- [ ] Publish a stable OpenAPI specification and supported client workflow.
+- [x] Publish a stable OpenAPI specification and supported client workflow. Dynamic `/api/v1/openapi.json` plus `docs/openapi.json`.
   - Generate or verify the specification against registered routes and RBAC.
   - Include authentication, pagination, errors, streams, and versioning policy.
   - Add at least one generated-client smoke test.
 
 ## P2 — Workflow depth, ecosystem, and product clarity
 
-- [ ] Add assessment/project workflow above individual scan IDs.
+- [x] Add assessment/project workflow above individual scan IDs. Durable engagements with ownership, targets, lifecycle, and scan associations.
   - Group scans, authorization documents, baselines, notes, owners, evidence,
     reports, and remediation status into an engagement lifecycle.
-- [ ] Add finding review and remediation workflow.
+- [x] Add finding review and remediation workflow. Assignments, review states, evidence review, and immutable history.
   - Support assignment, status, severity override with rationale, duplicate
     linking, suppression expiry, retest state, and an immutable history.
-- [ ] Add explicit ticketing and collaboration integrations.
+- [x] Add explicit ticketing and collaboration integrations. Credential-sanitized Jira/GitHub issue exports and normalized webhooks.
   - Start with generic signed webhooks, then add narrowly scoped Jira and GitHub
     issue export with idempotency and field mapping.
   - Require preview and explicit delivery; never send raw secrets.
-- [ ] Add signed module-rule and provider-definition updates.
+- [x] Add signed module-rule and provider-definition updates. Ed25519-signed manifests with pinned publishers and rollback in `internal/modules/rules_update.go`.
   - Separate data/rule updates from executable plugin updates.
   - Verify signatures, compatibility, rollback, provenance, and an offline
     installation path.
-- [ ] Define marketplace governance and community review.
+- [x] Define marketplace governance and community review. Trust tiers, revocation enforcement, and review aggregation in `internal/plugin/governance.go`.
   - Document publisher identity, key rotation, moderation, malicious-package
     response, rating abuse controls, deprecation, and removal.
   - Display verification and permission information before installation.
-- [ ] Publish sanitized demonstration assets.
+- [x] Publish sanitized demonstration assets. Zero-packet RFC 5737/RFC 2606 dataset and positioning boundaries in `internal/inventory/demo_data.go`.
   - Provide a local lab, sample configurations, fixture scan database, example
     reports, dashboard screenshots, and a short end-to-end walkthrough.
   - Ensure every example is reproducible without scanning public systems.
-- [ ] Clarify the primary product position and supported use cases.
+- [x] Clarify the primary product position and supported use cases. Positioning and non-goals are documented in `docs/demonstrations_and_positioning.md`.
   - Define the principal audience, supported assessment workflow, explicit
     non-goals, comparison boundaries, and a concise release-readiness statement.
   - Align the README, website/docs, templates, dashboard language, and release

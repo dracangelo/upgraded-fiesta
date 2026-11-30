@@ -34,10 +34,11 @@ type PassiveIntel struct {
 	nextAt  map[string]time.Time
 	seenMu  sync.Mutex
 	seen    map[string]struct{}
+	cache   *store.ProviderCache
 }
 
 func NewPassiveIntel(db store.RuntimeStore, guard scope.Guard, cfg models.PassiveIntelConfig) *PassiveIntel {
-	return &PassiveIntel{db: db, guard: guard, cfg: cfg, client: &http.Client{Timeout: 8 * time.Second}, baseURL: map[string]string{}, nextAt: make(map[string]time.Time), seen: make(map[string]struct{})}
+	return &PassiveIntel{db: db, guard: guard, cfg: cfg, client: &http.Client{Timeout: 8 * time.Second}, baseURL: map[string]string{}, nextAt: make(map[string]time.Time), seen: make(map[string]struct{}), cache: store.NewProviderCache(db)}
 }
 
 func (m *PassiveIntel) Name() string { return "passive_intelligence" }
@@ -79,6 +80,10 @@ func (m *PassiveIntel) Handle(ctx context.Context, event models.Event) ([]models
 		if !m.reserveTarget(event.ScanID, source, reservationTarget) {
 			continue
 		}
+		if payload, hit := m.cachedResponse(ctx, source, reservationTarget); hit {
+			m.recordResponse(ctx, event.ScanID, host, source, payload)
+			continue
+		}
 		if err := m.waitForProvider(ctx, source); err != nil {
 			continue
 		}
@@ -91,9 +96,31 @@ func (m *PassiveIntel) Handle(ctx context.Context, event models.Event) ([]models
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 || !validPassiveResponse(source, body) {
 			continue
 		}
-		m.recordResponse(ctx, event.ScanID, host, source, string(safePassiveResponse(source, body)))
+		safe := string(safePassiveResponse(source, body))
+		m.recordResponse(ctx, event.ScanID, host, source, safe)
+		if m.cfg.CacheTTLSeconds > 0 && m.cache != nil {
+			_ = m.cache.Put(ctx, source, reservationTarget, safe, time.Duration(m.cfg.CacheTTLSeconds)*time.Second)
+		}
 	}
 	return nil, nil
+}
+
+// cachedResponse reuses a validated provider response within the configured
+// bounded TTL. Cached bodies are recorded as this scan's evidence, so
+// attribution and timestamps remain explicit; only the provider request is
+// skipped. A zero cache_ttl_seconds disables reuse entirely.
+func (m *PassiveIntel) cachedResponse(ctx context.Context, source, indicator string) (string, bool) {
+	if m.cfg.CacheTTLSeconds <= 0 || m.cache == nil {
+		return "", false
+	}
+	payload, ok, err := m.cache.Get(ctx, source, indicator)
+	if err != nil || !ok || payload == "" {
+		return "", false
+	}
+	if !validPassiveResponse(source, []byte(payload)) {
+		return "", false
+	}
+	return payload, true
 }
 
 // reserveTarget prevents multiple event types from querying the same passive

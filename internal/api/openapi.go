@@ -116,6 +116,17 @@ func OpenAPIv1Spec() map[string]any {
 					},
 				},
 			},
+			"/api/v1/scans/upload": map[string]any{
+				"post": map[string]any{
+					"summary":     "Validate or start a scan from an uploaded enumscan YAML configuration",
+					"operationId": "uploadScanConfig",
+					"responses": map[string]any{
+						"200": map[string]any{"description": "Configuration validated or scan started"},
+						"400": map[string]any{"description": "Invalid or unsupported configuration"},
+						"403": map[string]any{"description": "Uploaded target outside the server's authorized scope"},
+					},
+				},
+			},
 			"/api/v1/assets": map[string]any{
 				"get": map[string]any{
 					"summary":     "List discovered assets for a scan",

@@ -39,10 +39,15 @@ func TestReadSSHKEXAlgorithms(t *testing.T) {
 	packet[4] = 4
 	packet = append(packet, payload...)
 	packet = append(packet, []byte{0, 0, 0, 0}...)
-	got := readSSHKEXAlgorithms(bufio.NewReader(strings.NewReader(string(packet))))
-	want := []string{"curve25519-sha256,diffie-hellman-group14-sha256", "ssh-ed25519,rsa-sha2-512"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("algorithms = %#v, want %#v", got, want)
+	got := readSSHKEXInit(bufio.NewReader(strings.NewReader(string(packet))))
+	wantKEX := []string{"curve25519-sha256", "diffie-hellman-group14-sha256"}
+	wantHostKey := []string{"ssh-ed25519", "rsa-sha2-512"}
+	if !reflect.DeepEqual(got.kex, wantKEX) || !reflect.DeepEqual(got.hostKey, wantHostKey) {
+		t.Fatalf("algorithms = %#v / %#v, want %#v / %#v", got.kex, got.hostKey, wantKEX, wantHostKey)
+	}
+	weak := sshKEXInit{kex: []string{"diffie-hellman-group1-sha1"}, hostKey: []string{"ssh-rsa"}}.weakAlgorithms()
+	if len(weak) != 2 {
+		t.Fatalf("expected two weak algorithms, got %#v", weak)
 	}
 }
 

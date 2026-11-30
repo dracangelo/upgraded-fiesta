@@ -6,22 +6,61 @@ system. It is never enabled by an ordinary enumscan authorization reference.
 
 ## Current implementation status
 
-The shared authorization gate is implemented and tested. The individual Tier
-4 probe runners are not yet connected to scans. Selecting a technique today
-authorizes that future runner and creates an audit record; it does not fabricate
-a finding or claim that a vulnerability was tested.
+The shared authorization gate is implemented and tested. TLS, web payload, DNS,
+SMTP, and Kerberos runners are connected. Selecting a technique that has no
+runner (credentialed hosts, out-of-band interaction, IDS/LAPS, container and
+cloud permission checks) still only records authorization and never fabricates
+a finding or claims that a vulnerability was tested.
 
 | Family | Technique names | Probe runner |
 | --- | --- | --- |
-| Raw third-party scans | `idle_scan`, `decoy_scan` | Not yet connected |
-| TLS | `tls_heartbleed`, `tls_robot`, `tls_crime`, `tls_breach` | Not yet connected |
-| Web payloads | `web_sqli`, `web_xss`, `web_ssrf`, `web_lfi_rfi`, `web_xxe`, `web_ssti`, `web_host_header`, `web_request_smuggling`, `web_prototype_pollution` | Not yet connected |
+| Raw third-party scans | `idle_scan`, `decoy_scan` | Intentionally excluded; not connected |
+| TLS | `tls_heartbleed`, `tls_robot`, `tls_crime`, `tls_breach` | `tier4_tls_runner` |
+| Web payloads | `web_sqli`, `web_xss`, `web_ssrf`, `web_lfi_rfi`, `web_xxe`, `web_ssti`, `web_host_header`, `web_request_smuggling`, `web_prototype_pollution` | `tier4_web_runner` |
 | Out-of-band | `oob_interaction` | Not yet connected |
 | Credentialed hosts and AD | `ssh_credentialed`, `winrm_credentialed`, `active_directory_authenticated` | Not yet connected |
-| Kerberos and LAPS | `kerberos_roast_discovery`, `kerberos_asrep`, `laps_acl_audit` | Not yet connected |
-| Network services | `smb_permission_audit`, `ssh_auth_audit`, `ftp_write_audit`, `smtp_relay_audit`, `snmp_mib_walk` | Not yet connected |
+| Kerberos and LAPS | `kerberos_roast_discovery`, `kerberos_asrep`, `laps_acl_audit` | `tier4_kerberos_runner` (SPN discovery and AS-REP); LAPS ACL audit not connected |
+| Network services | `smb_permission_audit`, `ssh_auth_audit`, `ftp_write_audit`, `smtp_relay_audit`, `snmp_mib_walk` | `tier4_smtp_runner` (relay audit and discovered-user VRFY), `tier4_ftp_runner` (anonymous login and one write probe with immediate deletion); SMB/SSH auth not connected |
 | Container and cloud | `kubernetes_secret_audit`, `docker_compose_audit`, `cloud_imds_audit` | Not yet connected |
-| DNS | `dns_axfr`, `dnssec_zone_walk`, `dns_cache_snoop` | Not yet connected |
+| DNS | `dns_axfr`, `dnssec_zone_walk`, `dns_cache_snoop` | `tier4_dns_runner` |
+
+## Runner behavior and safety bounds
+
+All connected runners share `internal/modules/tier4_gate.go`: the technique
+must appear in `allowed_techniques`, the host must still match configured
+scope, each host has a hard request ceiling (`max_requests_per_host`), and
+requests are spaced by `minimum_request_delay_ms`. Repeated discovery events for
+the same technique and target are deduplicated.
+
+The probes are deliberately non-exploitative:
+
+- SQL injection is inferred from a single-quote error signature; no extraction
+  attempt is made.
+- Cross-site scripting and host-header checks use unique markers and report only
+  unencoded reflection, not script execution.
+- SSRF uses a loopback destination that refuses connections and reports a
+  response difference as a lead, never as confirmed access.
+- File inclusion uses a traversal path to `/etc/passwd` and records only a
+  boolean marker; file contents are never persisted.
+- XXE uses an internal entity canary, not an external entity or file read.
+- SSTI evaluates `7*7` arithmetic markers only.
+- Request smuggling sends one fully terminated request carrying both framing
+  headers and sends no follow-up request, so it cannot poison a shared
+  connection; it reports framing ambiguity, not a desynchronization exploit.
+- Prototype pollution and the remaining leads are recorded with low confidence
+  and explicit manual-confirmation guidance.
+- DNS AXFR contacts an authoritative server only when that server is itself in
+  scope, bounds the transfer by record count, and stores names, not zone data.
+  Cache inspection asks the operator's configured resolver, not a third party.
+- SMTP sends `MAIL FROM`/`RCPT TO` envelope commands and never `DATA`; VRFY uses
+  only usernames already discovered in scope.
+- FTP attempts only the anonymously published credential, uploads one byte to a
+  uniquely named probe file, and immediately deletes it. The data channel is
+  always opened to the already-authorized control host, never to a
+  server-advertised address, so a malicious server cannot cause an FTP bounce.
+  If deletion fails, the finding names the exact file for manual cleanup.
+- Kerberos uses anonymous LDAP search for SPNs and an unauthenticated AS-REQ;
+  no password, ticket, or key material is requested or stored.
 
 ## Authorization contract
 

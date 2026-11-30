@@ -1,10 +1,12 @@
 package modules
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -22,12 +24,13 @@ var (
 // LiveHistoricalHarvester collects historical URLs from Wayback, Common Crawl, and OTX
 // only when explicitly enabled by the operator, enforcing strict bounds and scope controls.
 type LiveHistoricalHarvester struct {
-	db              store.RuntimeStore
-	guard           scope.Guard
-	config          models.DiscoveryConfig
-	client          *http.Client
-	waybackBaseURL  string
-	otxBaseURL      string
+	db                 store.RuntimeStore
+	guard              scope.Guard
+	config             models.DiscoveryConfig
+	client             *http.Client
+	waybackBaseURL     string
+	otxBaseURL         string
+	commonCrawlBaseURL string
 }
 
 // NewLiveHistoricalHarvester initializes the historical harvester.
@@ -36,12 +39,13 @@ func NewLiveHistoricalHarvester(db store.RuntimeStore, guard scope.Guard, config
 		config.MaxHistoricalURLsPerHost = 50
 	}
 	return &LiveHistoricalHarvester{
-		db:             db,
-		guard:          guard,
-		config:         config,
-		client:         &http.Client{Timeout: 8 * time.Second},
-		waybackBaseURL: "https://web.archive.org/cdx/search/cdx",
-		otxBaseURL:     "https://otx.alienvault.com/api/v1/indicators/domain",
+		db:                 db,
+		guard:              guard,
+		config:             config,
+		client:             &http.Client{Timeout: 8 * time.Second},
+		waybackBaseURL:     "https://web.archive.org/cdx/search/cdx",
+		otxBaseURL:         "https://otx.alienvault.com/api/v1/indicators/domain",
+		commonCrawlBaseURL: "https://index.commoncrawl.org",
 	}
 }
 
@@ -125,7 +129,32 @@ func (h *LiveHistoricalHarvester) Harvest(ctx context.Context, scanID, domain st
 		}
 	}
 
-	// 2. Query AlienVault OTX if limit remains
+	// 2. Query the Common Crawl index if limit remains
+	if len(assets) < limit {
+		commonCrawlURLs, _ := h.queryCommonCrawl(ctx, domain, limit-len(assets))
+		for _, rawURL := range commonCrawlURLs {
+			if len(assets) >= limit {
+				break
+			}
+			if h.isAllowedURL(rawURL) && !seen[rawURL] {
+				seen[rawURL] = true
+				asset := models.Asset{
+					ScanID:    scanID,
+					Type:      "historical_url",
+					Value:     rawURL,
+					Parent:    domain,
+					Metadata:  "source=common_crawl;historical=true",
+					CreatedAt: time.Now().UTC(),
+				}
+				if h.db != nil {
+					_ = h.db.AddAsset(ctx, asset)
+				}
+				assets = append(assets, asset)
+			}
+		}
+	}
+
+	// 3. Query AlienVault OTX if limit remains
 	if len(assets) < limit {
 		otxURLs, _ := h.queryAlienVaultOTX(ctx, domain, limit-len(assets))
 		for _, rawURL := range otxURLs {
@@ -186,6 +215,72 @@ func (h *LiveHistoricalHarvester) queryWaybackCDX(ctx context.Context, domain st
 		urls = append(urls, row[2])
 	}
 	return urls, nil
+}
+
+// queryCommonCrawl resolves the current Common Crawl collection from the
+// published index metadata and reads at most two bounded result pages. Both
+// requests are explicit operator opt-ins (enable_live_historical_harvest) and
+// only URLs whose host matches scope are retained.
+func (h *LiveHistoricalHarvester) queryCommonCrawl(ctx context.Context, domain string, limit int) ([]string, error) {
+	if h.commonCrawlBaseURL == "" {
+		return nil, fmt.Errorf("common crawl index is not configured")
+	}
+	metadataURL := strings.TrimRight(h.commonCrawlBaseURL, "/") + "/collinfo.json"
+	metadataRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, metadataURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	metadataResponse, err := h.client.Do(metadataRequest)
+	if err != nil {
+		return nil, err
+	}
+	defer metadataResponse.Body.Close()
+	if metadataResponse.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("common crawl collection metadata returned HTTP %d", metadataResponse.StatusCode)
+	}
+	var collections []struct {
+		API string `json:"cdx-api"`
+	}
+	if err := json.NewDecoder(io.LimitReader(metadataResponse.Body, 64*1024)).Decode(&collections); err != nil {
+		return nil, err
+	}
+	if len(collections) == 0 || collections[0].API == "" {
+		return nil, fmt.Errorf("common crawl collection metadata is empty")
+	}
+
+	indexURL := collections[0].API + "?url=" + url.QueryEscape("*."+domain+"/*") + "&output=json&limit=" + fmt.Sprintf("%d", limit)
+	indexRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, indexURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	indexResponse, err := h.client.Do(indexRequest)
+	if err != nil {
+		return nil, err
+	}
+	defer indexResponse.Body.Close()
+	if indexResponse.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("common crawl index returned HTTP %d", indexResponse.StatusCode)
+	}
+
+	var urls []string
+	scanner := bufio.NewScanner(io.LimitReader(indexResponse.Body, 1024*1024))
+	scanner.Buffer(make([]byte, 0, 64*1024), 256*1024)
+	for scanner.Scan() && len(urls) < limit {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" {
+			continue
+		}
+		var row struct {
+			URL string `json:"url"`
+		}
+		if err := json.Unmarshal([]byte(line), &row); err != nil {
+			continue
+		}
+		if row.URL != "" {
+			urls = append(urls, row.URL)
+		}
+	}
+	return urls, scanner.Err()
 }
 
 func (h *LiveHistoricalHarvester) queryAlienVaultOTX(ctx context.Context, domain string, limit int) ([]string, error) {

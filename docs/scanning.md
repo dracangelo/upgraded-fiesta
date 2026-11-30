@@ -8,7 +8,10 @@ All discovered targets are rechecked against scope.
 Discovery supports bounded CIDR expansion, DNS records, reverse and wildcard
 DNS, RDAP, optional ICMP/TCP/UDP liveness, IPv6, ARP, virtual hosts, and offline
 imports for passive DNS, certificate transparency, packet traits, and historical
-URLs. Timeouts are not treated as proof that a host is dead.
+URLs. With `discovery.enable_live_historical_harvest`, bounded live harvests
+cover the Wayback CDX API, the Common Crawl index (collection metadata plus one
+result page), and the OTX URL list, always limited to in-scope hosts. Timeouts
+are not treated as proof that a host is dead.
 
 ## Port and service enumeration
 
@@ -36,9 +39,11 @@ does not claim active vulnerability exploitation.
 ## Specialized protocols
 
 Opt-in modules cover SMB/LDAP/SNMP capability discovery, cloud/container and
-database endpoints, and read-only SSH/FTP/SMTP capabilities. Configure each
-family independently and provide credentials only through environment or
-secret-manager references where supported.
+database endpoints, and read-only SSH/FTP/SMTP capabilities. SSH enumeration
+records the server identification and the KEX, host-key, cipher, MAC, and
+compression algorithms from its KEXINIT and reports publicly deprecated
+algorithms. Configure each family independently and provide credentials only
+through environment or secret-manager references where supported.
 
 ## Passive intelligence
 
@@ -46,7 +51,10 @@ Supported providers include VirusTotal, Shodan, Censys, SecurityTrails, FOFA,
 Hunter.io, WhoisXML API, Have I Been Pwned, GitHub, GitLab, DNSDB, CIRCL CVE
 Search, and configured offline/unauthenticated sources. Provider controls offer
 enable overrides, version pins, pacing, retry bounds, quota discovery, and
-local or explicit remote diagnostics.
+local or explicit remote diagnostics. A validated provider response can be
+reused within `passive_intel.cache_ttl_seconds` (default 300; `0` disables
+reuse), and a cached body is still recorded as this scan's evidence with its
+provider attribution.
 
 ## Advanced enumeration
 

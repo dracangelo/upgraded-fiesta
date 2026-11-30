@@ -137,44 +137,169 @@ func (s Specialized) enumerateSSH(ctx context.Context, event models.Event, addre
 	if _, err := io.WriteString(conn, "SSH-2.0-enumscan_0.1\r\n"); err != nil {
 		return nil
 	}
-	algorithms := readSSHKEXAlgorithms(reader)
+	init := readSSHKEXInit(reader)
 	metadata := "server_identification=" + cleanEvidence(strings.TrimSpace(serverID)) + ";verification=observed"
-	if len(algorithms) > 0 {
-		metadata += ";kex_algorithms=" + strings.Join(algorithms, ",")
+	for _, field := range []struct{ name, value string }{
+		{"kex_algorithms", init.kexAlgorithms()},
+		{"host_key_algorithms", init.hostKeyAlgorithms()},
+		{"ciphers", init.cipherSuites()},
+		{"macs", init.macAlgorithms()},
+		{"compression", init.compressionMethods()},
+	} {
+		if field.value != "" {
+			metadata += ";" + field.name + "=" + cleanEvidence(field.value)
+		}
 	}
 	_ = s.db.AddAsset(ctx, models.Asset{ScanID: event.ScanID, Type: "ssh_capabilities", Value: address, Parent: event.Target, Metadata: metadata})
-	return []models.Event{{ScanID: event.ScanID, Type: EventSpecializedDiscovered, Target: address, Data: map[string]string{"category": "ssh", "capabilities": strconv.Itoa(len(algorithms))}}}
+
+	if weak := init.weakAlgorithms(); len(weak) > 0 {
+		_ = s.db.AddFinding(ctx, models.Finding{
+			ScanID:       event.ScanID,
+			Severity:     "medium",
+			Confidence:   "high",
+			Verification: "observed",
+			Asset:        address,
+			Title:        "SSH server offers weak key-exchange, host-key, cipher, or MAC algorithms",
+			Evidence:     "weak_algorithms=" + strings.Join(weak, ",") + ";source=ssh_kexinit;verification=observed",
+			Remediation:  "Disable deprecated SHA-1 key exchange, ssh-dss/ssh-rsa host keys, CBC/RC4 ciphers, and MD5/SHA-1-96 MACs in the SSH server configuration.",
+			CWE:          "CWE-326",
+		})
+	}
+
+	capabilities := len(init.kex) + len(init.hostKey) + len(init.cipherC2S) + len(init.macC2S)
+	return []models.Event{{ScanID: event.ScanID, Type: EventSpecializedDiscovered, Target: address, Data: map[string]string{"category": "ssh", "capabilities": strconv.Itoa(capabilities)}}}
 }
 
-func readSSHKEXAlgorithms(reader *bufio.Reader) []string {
+// sshKEXInit holds the algorithm name-lists from an SSH_MSG_KEXINIT packet.
+// These are public negotiation capabilities, not keys or credentials.
+type sshKEXInit struct {
+	kex            []string
+	hostKey        []string
+	cipherC2S      []string
+	cipherS2C      []string
+	macC2S         []string
+	macS2C         []string
+	compressionC2S []string
+	compressionS2C []string
+}
+
+func (k sshKEXInit) kexAlgorithms() string     { return strings.Join(k.kex, ",") }
+func (k sshKEXInit) hostKeyAlgorithms() string { return strings.Join(k.hostKey, ",") }
+func (k sshKEXInit) cipherSuites() string      { return joinUnique(k.cipherC2S, k.cipherS2C) }
+func (k sshKEXInit) macAlgorithms() string     { return joinUnique(k.macC2S, k.macS2C) }
+func (k sshKEXInit) compressionMethods() string {
+	return joinUnique(k.compressionC2S, k.compressionS2C)
+}
+
+func joinUnique(lists ...[]string) string {
+	seen := make(map[string]bool)
+	out := make([]string, 0)
+	for _, list := range lists {
+		for _, value := range list {
+			if value == "" || seen[value] {
+				continue
+			}
+			seen[value] = true
+			out = append(out, value)
+		}
+	}
+	return strings.Join(out, ",")
+}
+
+// weakAlgorithms reports only publicly deprecated algorithm names observed in
+// the server's own KEXINIT proposal.
+func (k sshKEXInit) weakAlgorithms() []string {
+	weakNames := map[string]bool{
+		"diffie-hellman-group1-sha1":         true,
+		"diffie-hellman-group14-sha1":        true,
+		"diffie-hellman-group-exchange-sha1": true,
+		"ssh-dss":                            true,
+		"ssh-rsa":                            true,
+		"arcfour":                            true,
+		"arcfour128":                         true,
+		"arcfour256":                         true,
+		"3des-cbc":                           true,
+		"blowfish-cbc":                       true,
+		"cast128-cbc":                        true,
+		"hmac-md5":                           true,
+		"hmac-md5-96":                        true,
+		"hmac-sha1-96":                       true,
+	}
+	seen := make(map[string]bool)
+	var weak []string
+	for _, list := range [][]string{k.kex, k.hostKey, k.cipherC2S, k.cipherS2C, k.macC2S, k.macS2C} {
+		for _, name := range list {
+			if weakNames[name] && !seen[name] {
+				seen[name] = true
+				weak = append(weak, name)
+			}
+		}
+	}
+	return weak
+}
+
+// readSSHKEXInit decodes the ten algorithm name-lists from the server's
+// SSH_MSG_KEXINIT. A truncated or malformed packet yields the lists decoded so
+// far rather than fabricated values.
+func readSSHKEXInit(reader *bufio.Reader) sshKEXInit {
+	var init sshKEXInit
 	header := make([]byte, 5)
 	if _, err := io.ReadFull(reader, header); err != nil {
-		return nil
+		return init
 	}
 	packetLength := int(binary.BigEndian.Uint32(header[:4]))
 	paddingLength := int(header[4])
 	if packetLength < paddingLength+2 || packetLength > 32*1024 {
-		return nil
+		return init
 	}
 	payload := make([]byte, packetLength-paddingLength-1)
 	if _, err := io.ReadFull(reader, payload); err != nil || len(payload) < 17 || payload[0] != 20 {
-		return nil
+		return init
 	}
 	payload = payload[17:] // message code plus cookie
-	result := make([]string, 0, 2)
-	for index := 0; index < 2; index++ { // KEX and host-key algorithms only.
+	lists := make([][]string, 0, 10)
+	for index := 0; index < 10; index++ {
 		if len(payload) < 4 {
-			return result
+			break
 		}
 		length := int(binary.BigEndian.Uint32(payload[:4]))
 		payload = payload[4:]
 		if length > len(payload) || length > 4096 {
-			return result
+			break
 		}
-		result = append(result, cleanEvidence(string(payload[:length])))
+		value := string(payload[:length])
 		payload = payload[length:]
+		if value == "" {
+			lists = append(lists, nil)
+			continue
+		}
+		lists = append(lists, strings.Split(value, ","))
 	}
-	return result
+	if len(lists) > 0 {
+		init.kex = lists[0]
+	}
+	if len(lists) > 1 {
+		init.hostKey = lists[1]
+	}
+	if len(lists) > 2 {
+		init.cipherC2S = lists[2]
+	}
+	if len(lists) > 3 {
+		init.cipherS2C = lists[3]
+	}
+	if len(lists) > 4 {
+		init.macC2S = lists[4]
+	}
+	if len(lists) > 5 {
+		init.macS2C = lists[5]
+	}
+	if len(lists) > 6 {
+		init.compressionC2S = lists[6]
+	}
+	if len(lists) > 7 {
+		init.compressionS2C = lists[7]
+	}
+	return init
 }
 
 func (s Specialized) enumerateFTP(ctx context.Context, event models.Event, address string, conn net.Conn, reader *bufio.Reader) []models.Event {

@@ -108,9 +108,6 @@ func (e Engine) Run(ctx context.Context, scanID string) error {
 		queue.Register(modules.NewSNMPWalkFingerprintWithConfig(e.db, guard, cfg.Specialized))
 		queue.Register(modules.NewOSStackFingerprint(e.db, guard))
 		queue.Register(modules.NewTLSFingerprinter(e.db, guard))
-		if cfg.ActiveTesting.Enabled {
-			queue.Register(modules.NewTier4TLSRunner(e.db, guard, cfg.ActiveTesting))
-		}
 	}
 	if config.ModuleEnabled(cfg, config.ModuleHTTP) {
 		queue.Register(modules.NewHTTP(e.db, guard, cfg.HTTP))
@@ -144,6 +141,18 @@ func (e Engine) Run(ctx context.Context, scanID string) error {
 	}
 	if config.ModuleEnabled(cfg, config.ModulePassiveIntel) && cfg.PassiveIntel.Enabled {
 		queue.Register(modules.NewPassiveIntel(e.db, guard, cfg.PassiveIntel))
+	}
+	// Tier 4 runners exist only behind the separate active-testing
+	// authorization. Registering a runner is not itself permission: each probe
+	// additionally requires its own technique name in allowed_techniques and a
+	// matching scope, per-host request budget, and pacing.
+	if cfg.ActiveTesting.Enabled {
+		queue.Register(modules.NewTier4TLSRunner(e.db, guard, cfg.ActiveTesting))
+		queue.Register(modules.NewTier4WebRunner(e.db, guard, cfg.ActiveTesting))
+		queue.Register(modules.NewTier4DNSRunner(e.db, guard, cfg.ActiveTesting))
+		queue.Register(modules.NewTier4SMTPRunner(e.db, guard, cfg.ActiveTesting))
+		queue.Register(modules.NewTier4FTPRunner(e.db, guard, cfg.ActiveTesting))
+		queue.Register(modules.NewTier4KerberosRunner(e.db, guard, cfg.ActiveTesting))
 	}
 	// Plugin execution is deliberately not part of a production scan yet. The
 	// current SDK includes manifest and permission groundwork, but it does not

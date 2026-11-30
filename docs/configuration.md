@@ -18,7 +18,7 @@ runtime code. Start from a file in `configs/`.
 | `portscan` | TCP/UDP ports, profile, raw techniques, and pressure limits |
 | `http` | Crawling, APIs, screenshots, cookies, HTTP/3, and gRPC reflection |
 | `specialized` | SMB, LDAP, SNMP, cloud, container, database, and protocol checks |
-| `passive_intel` | Third-party sources, provider controls, pacing, and quota checks |
+| `passive_intel` | Third-party sources, provider controls, pacing, bounded response caching, and quota checks |
 | `scan` | Profile, explicit targets, and optional port overrides |
 | `reporting` | Output directory and optional loopback LLM advisory |
 | `notifications` | Explicit scan-completed webhook subscription |

@@ -5,13 +5,13 @@ import (
 	"compress/gzip"
 	"compress/zlib"
 	"context"
-	"crypto/rand"
 	"crypto/rsa"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/binary"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/url"
@@ -205,8 +205,8 @@ func (r *Tier4TLSRunner) checkHeartbleed(ctx context.Context, evt models.Event) 
 func buildClientHelloWithHeartbeat() []byte {
 	// Static minimal TLS 1.2 Client Hello with Heartbeat extension (type 0x000f, length 1, mode 1)
 	return []byte{
-		0x16, 0x03, 0x01, 0x00, 0x61, // TLS record header (Handshake, TLS 1.0, length 97)
-		0x01, 0x00, 0x00, 0x5d, // Handshake header: ClientHello, length 93
+		0x16, 0x03, 0x01, 0x00, 0x58, // TLS record header (Handshake, TLS 1.0, length 88)
+		0x01, 0x00, 0x00, 0x54, // Handshake header: ClientHello, length 84
 		0x03, 0x03, // Client version: TLS 1.2
 		// Random (32 bytes)
 		0x52, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
@@ -218,8 +218,8 @@ func buildClientHelloWithHeartbeat() []byte {
 		0x00, 0x2f, // TLS_RSA_WITH_AES_128_CBC_SHA
 		0x00, 0x35, // TLS_RSA_WITH_AES_256_CBC_SHA
 		0x01, 0x00, // Compression methods length: 1, 0x00 (null)
-		0x00, 0x30, // Extensions length: 48
-		// Extension: server_name (empty/minimal)
+		0x00, 0x27, // Extensions length: 39
+		// Extension: heartbeat (0x000f)
 		0x00, 0x0f, 0x00, 0x01, 0x01, // Extension: Heartbeat (type 0x000f, length 1, peer_allowed_to_send=1)
 		0x00, 0x0a, 0x00, 0x08, 0x00, 0x06, 0x00, 0x1d, 0x00, 0x17, 0x00, 0x18, // Supported groups
 		0x00, 0x0b, 0x00, 0x02, 0x01, 0x00, // EC point formats
@@ -372,19 +372,24 @@ func (r *Tier4TLSRunner) sendMalformedRSACiphertext(ctx context.Context, target 
 	return "other"
 }
 
+// rsaEncryptRaw performs the raw textbook RSA public-key operation c = m^e mod n.
+// crypto/rsa's encrypt helpers apply valid PKCS#1 v1.5 padding, which would
+// defeat a padding-oracle probe; this keeps the caller's crafted block intact.
 func rsaEncryptRaw(pub *rsa.PublicKey, m []byte) ([]byte, error) {
-	// Raw textbook RSA encryption m^e mod n
-	mBig := new(rsa.PublicKey).N
-	_ = mBig
-	// Using standard crypto/rsa encrypt with NoPadding requires big.Int
-	// In Go:
-	return rsa.EncryptPKCS1v15(rand.Reader, pub, m[:16])
+	size := (pub.N.BitLen() + 7) / 8
+	if len(m) != size {
+		return nil, fmt.Errorf("raw RSA input must be %d bytes, got %d", size, len(m))
+	}
+	ciphertext := new(big.Int).Exp(new(big.Int).SetBytes(m), big.NewInt(int64(pub.E)), pub.N)
+	out := make([]byte, size)
+	ciphertext.FillBytes(out)
+	return out, nil
 }
 
 func buildClientHelloRSA() []byte {
 	return []byte{
-		0x16, 0x03, 0x01, 0x00, 0x41, // TLS record header (Handshake, length 65)
-		0x01, 0x00, 0x00, 0x3d, // Handshake: ClientHello, length 61
+		0x16, 0x03, 0x01, 0x00, 0x3f, // TLS record header (Handshake, length 63)
+		0x01, 0x00, 0x00, 0x3b, // Handshake: ClientHello, length 59
 		0x03, 0x03, // TLS 1.2
 		// 32-byte random
 		0x52, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff, 0x11,
@@ -396,7 +401,7 @@ func buildClientHelloRSA() []byte {
 		0x00, 0x2f, // TLS_RSA_WITH_AES_128_CBC_SHA
 		0x00, 0x35, // TLS_RSA_WITH_AES_256_CBC_SHA
 		0x01, 0x00, // Compression: null
-		0x00, 0x10, // Extensions length: 16
+		0x00, 0x0e, // Extensions length: 14
 		0x00, 0x0d, 0x00, 0x0c, 0x00, 0x0a, 0x04, 0x01, 0x05, 0x01, 0x06, 0x01, 0x02, 0x01,
 	}
 }
@@ -461,8 +466,8 @@ func (r *Tier4TLSRunner) checkCRIME(ctx context.Context, evt models.Event) {
 
 func buildClientHelloWithDeflate() []byte {
 	return []byte{
-		0x16, 0x03, 0x01, 0x00, 0x43, // TLS record header (Handshake, length 67)
-		0x01, 0x00, 0x00, 0x3f, // Handshake: ClientHello, length 63
+		0x16, 0x03, 0x01, 0x00, 0x41, // TLS record header (Handshake, length 65)
+		0x01, 0x00, 0x00, 0x3d, // Handshake: ClientHello, length 61
 		0x03, 0x03, // TLS 1.2
 		// 32-byte random
 		0x52, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
@@ -475,7 +480,7 @@ func buildClientHelloWithDeflate() []byte {
 		0x00, 0x35, // TLS_RSA_WITH_AES_256_CBC_SHA
 		0x02,       // Compression methods length: 2
 		0x01, 0x00, // Compression methods: 0x01 (DEFLATE), 0x00 (null)
-		0x00, 0x10, // Extensions length: 16
+		0x00, 0x0e, // Extensions length: 14
 		0x00, 0x0d, 0x00, 0x0c, 0x00, 0x0a, 0x04, 0x01, 0x05, 0x01, 0x06, 0x01, 0x02, 0x01,
 	}
 }

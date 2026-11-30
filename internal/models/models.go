@@ -186,6 +186,10 @@ type PassiveIntelConfig struct {
 	EnableUpdateChecks    bool
 	ProviderMinIntervalMS int
 	MaxRetryAfterMS       int
+	// CacheTTLSeconds bounds reuse of a validated provider response. A zero
+	// value disables response caching; cached bodies are still recorded as scan
+	// evidence with their provider attribution.
+	CacheTTLSeconds int
 }
 
 type ScanConfig struct {

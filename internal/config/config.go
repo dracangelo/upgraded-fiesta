@@ -51,7 +51,7 @@ func Default() models.Config {
 		Specialized: models.SpecializedConfig{
 			SNMPCommunities: []string{},
 		},
-		PassiveIntel: models.PassiveIntelConfig{Enabled: false, ProviderMinIntervalMS: 1000, MaxRetryAfterMS: 30000},
+		PassiveIntel: models.PassiveIntelConfig{Enabled: false, ProviderMinIntervalMS: 1000, MaxRetryAfterMS: 30000, CacheTTLSeconds: 300},
 		Reporting:    models.ReportingConfig{OutputDir: "reports", LocalLLMTimeoutMS: 30000},
 		Monitoring:   models.MonitoringConfig{Enabled: false, IntervalMinutes: 60, MaxRuns: 1},
 		API:          models.APIConfig{RequireAuth: false},
@@ -68,6 +68,14 @@ func Load(path string) (models.Config, error) {
 	if err != nil {
 		return models.Config{}, err
 	}
+	return Parse(raw, filepath.Dir(path))
+}
+
+// Parse validates an in-memory YAML configuration document with the same
+// constrained loader used by Load. baseDir resolves a relative
+// scan.custom_profile; an empty baseDir rejects custom profiles because an
+// uploaded document has no trusted directory to resolve them from.
+func Parse(raw []byte, baseDir string) (models.Config, error) {
 	cfg := Default()
 
 	section := ""
@@ -98,9 +106,12 @@ func Load(path string) (models.Config, error) {
 		explicit[section+"."+key] = true
 	}
 	if strings.TrimSpace(cfg.Scan.CustomProfile) != "" {
+		if strings.TrimSpace(baseDir) == "" {
+			return cfg, fmt.Errorf("load scan.custom_profile: not supported in an uploaded configuration")
+		}
 		profilePath := cfg.Scan.CustomProfile
 		if !filepath.IsAbs(profilePath) {
-			profilePath = filepath.Join(filepath.Dir(path), profilePath)
+			profilePath = filepath.Join(baseDir, profilePath)
 		}
 		profileBytes, err := os.ReadFile(filepath.Clean(profilePath))
 		if err != nil {
@@ -172,6 +183,9 @@ func Validate(cfg models.Config) error {
 	}
 	if cfg.PassiveIntel.ProviderMinIntervalMS < 0 || cfg.PassiveIntel.ProviderMinIntervalMS > 60000 || cfg.PassiveIntel.MaxRetryAfterMS < 0 || cfg.PassiveIntel.MaxRetryAfterMS > 300000 {
 		return fmt.Errorf("passive_intel provider_min_interval_ms must be 0-60000 and max_retry_after_ms must be 0-300000")
+	}
+	if cfg.PassiveIntel.CacheTTLSeconds < 0 || cfg.PassiveIntel.CacheTTLSeconds > 86400 {
+		return fmt.Errorf("passive_intel.cache_ttl_seconds must be between 0 and 86400")
 	}
 	if err := validateProviderAssignments(cfg.PassiveIntel.ProviderControls, true); err != nil {
 		return err
@@ -880,6 +894,12 @@ func assign(cfg *models.Config, section, key, value string) error {
 			return err
 		}
 		cfg.PassiveIntel.MaxRetryAfterMS = delay
+	case "passive_intel.cache_ttl_seconds":
+		ttl, err := strconv.Atoi(value)
+		if err != nil {
+			return err
+		}
+		cfg.PassiveIntel.CacheTTLSeconds = ttl
 	case "scan.profile":
 		cfg.Scan.Profile = value
 	case "scan.custom_profile":

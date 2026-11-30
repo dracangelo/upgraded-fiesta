@@ -16,6 +16,96 @@ export function ThemeButton({ onToggle }) {
   );
 }
 
+// UploadScanDialog validates an operator-supplied YAML configuration with the
+// server before dispatching it, so the review step and the run use identical
+// parsing and scope checks.
+export function UploadScanDialog({ onCancel, onValidate, onStart }) {
+  const [file, setFile] = React.useState(null);
+  const [yaml, setYaml] = React.useState("");
+  const [summary, setSummary] = React.useState(null);
+  const [error, setError] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+
+  const selectFile = async event => {
+    const selected = event.target.files && event.target.files[0];
+    setSummary(null);
+    setError("");
+    if (!selected) return;
+    if (!/\.ya?ml$/i.test(selected.name)) {
+      setFile(null);
+      setYaml("");
+      setError("Choose an enumscan YAML configuration (.yaml or .yml).");
+      return;
+    }
+    if (selected.size > 512 * 1024) {
+      setFile(null);
+      setYaml("");
+      setError("The configuration exceeds the 512 KiB upload limit.");
+      return;
+    }
+    try {
+      setYaml(await selected.text());
+      setFile(selected);
+    } catch (err) {
+      setFile(null);
+      setYaml("");
+      setError(err.message || "Unable to read the selected file.");
+    }
+  };
+
+  const validate = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      setSummary(await onValidate(yaml));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const start = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await onStart(yaml);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={onCancel}>
+      <div className="dialog-card upload-dialog" role="dialog" aria-modal="true" aria-labelledby="upload-scan-title" aria-describedby="upload-scan-help" onMouseDown={event => event.stopPropagation()}>
+        <h2 id="upload-scan-title">Start a scan from YAML</h2>
+        <p id="upload-scan-help">Upload a scope-locked enumscan configuration. It is parsed by the same loader as the CLI, and every target must already be inside this server&apos;s authorized scope — the file can narrow the scope but never widen it.</p>
+        <label htmlFor="upload-scan-file">Configuration file</label>
+        <input id="upload-scan-file" className="scan-input upload-input" type="file" accept=".yaml,.yml,application/yaml,text/yaml" onChange={selectFile} disabled={busy} />
+        {file && <div className="feed-sub">{file.name} · {Math.ceil(file.size / 1024)} KiB</div>}
+        {summary && (
+          <dl className="upload-summary">
+            <div><dt>Targets</dt><dd>{asList(summary.targets).join(", ") || "none declared"}</dd></div>
+            <div><dt>Profile</dt><dd>{summary.profile || "custom"}</dd></div>
+            <div><dt>Authorization</dt><dd>{summary.authorization || "not declared"}</dd></div>
+          </dl>
+        )}
+        {error && <div className="dialog-error" role="alert">{error}</div>}
+        <div className="dialog-actions">
+          <button className="btn" type="button" onClick={onCancel} disabled={busy}>Cancel</button>
+          {summary ? (
+            <button className="btn primary" type="button" onClick={start} disabled={busy}>{busy ? "Starting…" : "Start scan"}</button>
+          ) : (
+            <button className="btn primary" type="button" onClick={validate} disabled={busy || !yaml}>{busy ? "Validating…" : "Review configuration"}</button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function SaveQueryDialog({ initialName, onCancel, onSave }) {
   const [name, setName] = React.useState(initialName);
   const submit = event => {

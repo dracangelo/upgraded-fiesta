@@ -17,8 +17,12 @@ report redaction layer.
 ## Dashboard and TUI
 
 The dashboard exposes scan status, metrics, assets, findings, events, logs,
-screenshots, saved searches, drift, timelines, and graph views. The TUI is a
-read-only local scan browser.
+screenshots, saved searches, drift, timelines, and graph views. Its layout is
+responsive across desktop and tablet widths. The TUI is a read-only local scan
+browser. **Upload YAML** in the dashboard validates a scope-locked configuration
+with the same loader as the CLI and starts it only after an explicit review
+step; the uploaded file can narrow, but never widen, the server's authorized
+scope.
 
 ```sh
 make dashboard CONFIG=configs/my-scan.yaml
@@ -36,7 +40,7 @@ scan IDs.
 ## API groups
 
 - Health and readiness: `/api/v1/health`, `/api/v1/integrations`.
-- Scans: `/api/v1/scans`, `/run`, `/pause`, and `/resume`.
+- Scans: `/api/v1/scans`, `/run`, `/upload`, `/pause`, and `/resume`.
 - Evidence: `/api/v1/assets`, `/findings`, `/events`, `/search`.
 - Streaming: `/api/v1/logs/stream`, `/findings/stream`, `/events/ws`.
 - Analysis: `/api/v1/graph`, `/knowledge-graph`, `/timeline`, `/drift`.

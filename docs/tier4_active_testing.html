@@ -34,10 +34,11 @@ involve another system. It is never enabled by an ordinary enumscan
 authorization reference.</p>
 <h2 id="current-implementation-status">Current implementation
 status</h2>
-<p>The shared authorization gate is implemented and tested. The
-individual Tier 4 probe runners are not yet connected to scans.
-Selecting a technique today authorizes that future runner and creates an
-audit record; it does not fabricate a finding or claim that a
+<p>The shared authorization gate is implemented and tested. TLS, web
+payload, DNS, SMTP, and Kerberos runners are connected. Selecting a
+technique that has no runner (credentialed hosts, out-of-band
+interaction, IDS/LAPS, container and cloud permission checks) still only
+records authorization and never fabricates a finding or claims that a
 vulnerability was tested.</p>
 <table>
 <thead>
@@ -51,13 +52,13 @@ vulnerability was tested.</p>
 <tr>
 <td>Raw third-party scans</td>
 <td><code>idle_scan</code>, <code>decoy_scan</code></td>
-<td>Not yet connected</td>
+<td>Intentionally excluded; not connected</td>
 </tr>
 <tr>
 <td>TLS</td>
 <td><code>tls_heartbleed</code>, <code>tls_robot</code>,
 <code>tls_crime</code>, <code>tls_breach</code></td>
-<td>Not yet connected</td>
+<td><code>tier4_tls_runner</code></td>
 </tr>
 <tr>
 <td>Web payloads</td>
@@ -65,7 +66,7 @@ vulnerability was tested.</p>
 <code>web_lfi_rfi</code>, <code>web_xxe</code>, <code>web_ssti</code>,
 <code>web_host_header</code>, <code>web_request_smuggling</code>,
 <code>web_prototype_pollution</code></td>
-<td>Not yet connected</td>
+<td><code>tier4_web_runner</code></td>
 </tr>
 <tr>
 <td>Out-of-band</td>
@@ -82,14 +83,17 @@ vulnerability was tested.</p>
 <td>Kerberos and LAPS</td>
 <td><code>kerberos_roast_discovery</code>, <code>kerberos_asrep</code>,
 <code>laps_acl_audit</code></td>
-<td>Not yet connected</td>
+<td><code>tier4_kerberos_runner</code> (SPN discovery and AS-REP); LAPS
+ACL audit not connected</td>
 </tr>
 <tr>
 <td>Network services</td>
 <td><code>smb_permission_audit</code>, <code>ssh_auth_audit</code>,
 <code>ftp_write_audit</code>, <code>smtp_relay_audit</code>,
 <code>snmp_mib_walk</code></td>
-<td>Not yet connected</td>
+<td><code>tier4_smtp_runner</code> (relay audit and discovered-user
+VRFY), <code>tier4_ftp_runner</code> (anonymous login and one write
+probe with immediate deletion); SMB/SSH auth not connected</td>
 </tr>
 <tr>
 <td>Container and cloud</td>
@@ -101,10 +105,55 @@ vulnerability was tested.</p>
 <td>DNS</td>
 <td><code>dns_axfr</code>, <code>dnssec_zone_walk</code>,
 <code>dns_cache_snoop</code></td>
-<td>Not yet connected</td>
+<td><code>tier4_dns_runner</code></td>
 </tr>
 </tbody>
 </table>
+<h2 id="runner-behavior-and-safety-bounds">Runner behavior and safety
+bounds</h2>
+<p>All connected runners share
+<code>internal/modules/tier4_gate.go</code>: the technique must appear
+in <code>allowed_techniques</code>, the host must still match configured
+scope, each host has a hard request ceiling
+(<code>max_requests_per_host</code>), and requests are spaced by
+<code>minimum_request_delay_ms</code>. Repeated discovery events for the
+same technique and target are deduplicated.</p>
+<p>The probes are deliberately non-exploitative:</p>
+<ul>
+<li>SQL injection is inferred from a single-quote error signature; no
+extraction attempt is made.</li>
+<li>Cross-site scripting and host-header checks use unique markers and
+report only unencoded reflection, not script execution.</li>
+<li>SSRF uses a loopback destination that refuses connections and
+reports a response difference as a lead, never as confirmed access.</li>
+<li>File inclusion uses a traversal path to <code>/etc/passwd</code> and
+records only a boolean marker; file contents are never persisted.</li>
+<li>XXE uses an internal entity canary, not an external entity or file
+read.</li>
+<li>SSTI evaluates <code>7*7</code> arithmetic markers only.</li>
+<li>Request smuggling sends one fully terminated request carrying both
+framing headers and sends no follow-up request, so it cannot poison a
+shared connection; it reports framing ambiguity, not a desynchronization
+exploit.</li>
+<li>Prototype pollution and the remaining leads are recorded with low
+confidence and explicit manual-confirmation guidance.</li>
+<li>DNS AXFR contacts an authoritative server only when that server is
+itself in scope, bounds the transfer by record count, and stores names,
+not zone data. Cache inspection asks the operator's configured resolver,
+not a third party.</li>
+<li>SMTP sends <code>MAIL FROM</code>/<code>RCPT TO</code> envelope
+commands and never <code>DATA</code>; VRFY uses only usernames already
+discovered in scope.</li>
+<li>FTP attempts only the anonymously published credential, uploads one
+byte to a uniquely named probe file, and immediately deletes it. The
+data channel is always opened to the already-authorized control host,
+never to a server-advertised address, so a malicious server cannot cause
+an FTP bounce. If deletion fails, the finding names the exact file for
+manual cleanup.</li>
+<li>Kerberos uses anonymous LDAP search for SPNs and an unauthenticated
+AS-REQ; no password, ticket, or key material is requested or
+stored.</li>
+</ul>
 <h2 id="authorization-contract">Authorization contract</h2>
 <p>All of the following conditions must hold before enumscan accepts an
 active testing configuration:</p>

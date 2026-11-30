@@ -46,7 +46,11 @@ through the report redaction layer.</p>
 <h2 id="dashboard-and-tui">Dashboard and TUI</h2>
 <p>The dashboard exposes scan status, metrics, assets, findings, events,
 logs, screenshots, saved searches, drift, timelines, and graph views.
-The TUI is a read-only local scan browser.</p>
+Its layout is responsive across desktop and tablet widths. The TUI is a
+read-only local scan browser. <strong>Upload YAML</strong> in the
+dashboard validates a scope-locked configuration with the same loader as
+the CLI and starts it only after an explicit review step; the uploaded
+file can narrow, but never widen, the server's authorized scope.</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> dashboard CONFIG=configs/my-scan.yaml</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> tui CONFIG=configs/my-scan.yaml</span></code></pre></div>
 <h2 id="authentication-and-roles">Authentication and roles</h2>
@@ -62,7 +66,8 @@ IDs.</p>
 <li>Health and readiness: <code>/api/v1/health</code>,
 <code>/api/v1/integrations</code>.</li>
 <li>Scans: <code>/api/v1/scans</code>, <code>/run</code>,
-<code>/pause</code>, and <code>/resume</code>.</li>
+<code>/upload</code>, <code>/pause</code>, and
+<code>/resume</code>.</li>
 <li>Evidence: <code>/api/v1/assets</code>, <code>/findings</code>,
 <code>/events</code>, <code>/search</code>.</li>
 <li>Streaming: <code>/api/v1/logs/stream</code>,
