@@ -42,6 +42,15 @@ file manually.</p>
 </thead>
 <tbody>
 <tr>
+<td><code>bloodhound-export</code></td>
+<td>output</td>
+<td><code>implemented</code></td>
+<td>linux, macos, windows</td>
+<td>Exports observed LDAP/SMB directory objects as BloodHound v4/v5
+users, groups, computers, and domains collections without fabricating
+identifiers.</td>
+</tr>
+<tr>
 <td><code>bounded-scheduler</code></td>
 <td>engine</td>
 <td><code>implemented</code></td>
@@ -50,12 +59,38 @@ file manually.</p>
 deduplication, and optional adaptive workers.</td>
 </tr>
 <tr>
+<td><code>cdn-lb-fingerprinting</code></td>
+<td>scanning</td>
+<td><code>implemented</code></td>
+<td>linux, macos, windows</td>
+<td>Passively identifies CDN/WAF providers and load balancers (including
+F5 BIG-IP cookie decoding) from response headers and cookies.</td>
+</tr>
+<tr>
+<td><code>cloud-bucket-discovery</code></td>
+<td>scanning</td>
+<td><code>implemented</code></td>
+<td>linux, macos, windows</td>
+<td>Derives bounded, keyword-based bucket candidate names from target
+domains and checks AWS S3, Azure Blob, Google Cloud Storage, and
+DigitalOcean Spaces for anonymous listing.</td>
+</tr>
+<tr>
 <td><code>dashboard-api</code></td>
 <td>interface</td>
 <td><code>implemented</code></td>
 <td>linux, macos, windows</td>
 <td>Provides operator views, scan controls, evidence APIs, event
 streams, token roles, and mutation audit.</td>
+</tr>
+<tr>
+<td><code>database-enumeration</code></td>
+<td>scanning</td>
+<td><code>implemented</code></td>
+<td>linux, macos, windows</td>
+<td>Adds non-intrusive handshake and version extraction for Cassandra,
+ClickHouse, InfluxDB, Oracle TNS, and MSSQL alongside MySQL, PostgreSQL,
+and Redis probes.</td>
 </tr>
 <tr>
 <td><code>discovery</code></td>
@@ -73,6 +108,24 @@ offline evidence discovery.</td>
 <td>Provides digest-bound jobs, enrolled Ed25519 agents, replay
 protection, bounded leases, evidence upload, and centralized
 reporting.</td>
+</tr>
+<tr>
+<td><code>dnssec-enumeration</code></td>
+<td>scanning</td>
+<td><code>implemented</code></td>
+<td>linux, macos, windows</td>
+<td>Verifies DNSKEY/RRSIG material via the configured resolver and
+performs bounded, opt-in NSEC and NSEC3 denial-of-existence traversal
+without AXFR.</td>
+</tr>
+<tr>
+<td><code>external-report-ingestion</code></td>
+<td>integrations</td>
+<td><code>implemented</code></td>
+<td>linux, macos, windows</td>
+<td>Detects and imports Nuclei JSON streams, OpenVAS/Greenbone XML,
+Nessus XML/CSV, and SARIF into the findings datastore with
+normalization, dedupe, and correlation refresh.</td>
 </tr>
 <tr>
 <td><code>ha-coordinator</code></td>
@@ -195,6 +248,15 @@ CIDR, and domain scope.</td>
 Azure, and GCP adapters without plaintext fallback.</td>
 </tr>
 <tr>
+<td><code>snmp-mib-walk</code></td>
+<td>scanning</td>
+<td><code>implemented</code></td>
+<td>linux, macos, windows</td>
+<td>Walks bounded RFC 1213 and HOST-RESOURCES-MIB subtrees to inventory
+interfaces, routes, ARP caches, storage, installed software, and running
+processes when an operator supplies a community string.</td>
+</tr>
+<tr>
 <td><code>specialized-protocols</code></td>
 <td>scanning</td>
 <td><code>implemented</code></td>
@@ -221,10 +283,10 @@ IMDS, and active DNS runners remain planned.</td>
 <tr>
 <td><code>tier4-tls</code></td>
 <td>active-testing</td>
-<td><code>planned</code></td>
+<td><code>implemented</code></td>
 <td>linux, macos, windows</td>
-<td>Heartbleed, ROBOT, CRIME, and BREACH runners are not connected to
-scans.</td>
+<td>Provides authorized, safe, non-destructive verification runners for
+Heartbleed, ROBOT, CRIME, and BREACH.</td>
 </tr>
 <tr>
 <td><code>tier4-web</code></td>
@@ -234,6 +296,23 @@ scans.</td>
 <td>SQLi, XSS, SSRF, file inclusion, XXE, SSTI, host-header,
 request-smuggling, and prototype-pollution runners are not
 connected.</td>
+</tr>
+<tr>
+<td><code>web-auth-analysis</code></td>
+<td>scanning</td>
+<td><code>implemented</code></td>
+<td>linux, macos, windows</td>
+<td>Discovers OIDC/SAML configuration and SSO providers, applies MFA
+prompt heuristics, and passively inspects JWTs for alg=none, missing
+signatures, and missing or expired claims.</td>
+</tr>
+<tr>
+<td><code>web-misconfig-analysis</code></td>
+<td>scanning</td>
+<td><code>implemented</code></td>
+<td>linux, macos, windows</td>
+<td>Analyzes captured responses for CORS misconfigurations, clickjacking
+exposure, and missing cookie security attributes.</td>
 </tr>
 </tbody>
 </table>

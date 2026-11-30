@@ -144,6 +144,46 @@ class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb3-1"><a href="
 <p>Adaptive workers never exceed <code>concurrency</code>. Per-target
 and global pacing still apply. Increase limits only when the engagement
 and target capacity allow it.</p>
+<h2 id="opt-in-network-enumeration">Opt-in network enumeration</h2>
+<p>The following capabilities are disabled in the supplied templates
+unless an operator deliberately enables them for an authorized
+scope:</p>
+<div class="sourceCode" id="cb4"><pre
+class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">discovery</span><span class="kw">:</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="co">  # Resolver-only DNSSEC evidence; does not contact discovered authoritative servers.</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">enable_dnssec_validation</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="co">  # More revealing than ordinary DNS collection; bounded to 1–128 names.</span></span>
+<span id="cb4-5"><a href="#cb4-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">enable_nsec_walking</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a><span class="co">  # Follow an NSEC3 (hashed) denial-of-existence chain in NSEC3-signed zones.</span></span>
+<span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">enable_nsec3_walking</span><span class="kw">:</span><span class="at"> </span><span class="ch">false</span></span>
+<span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">nsec_walk_max_records</span><span class="kw">:</span><span class="at"> </span><span class="dv">16</span></span>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-10"><a href="#cb4-10" aria-hidden="true" tabindex="-1"></a><span class="fu">specialized</span><span class="kw">:</span></span>
+<span id="cb4-11"><a href="#cb4-11" aria-hidden="true" tabindex="-1"></a><span class="co">  # Walks RFC 1213 / HOST-RESOURCES-MIB subtrees for interface, route, ARP,</span></span>
+<span id="cb4-12"><a href="#cb4-12" aria-hidden="true" tabindex="-1"></a><span class="co">  # storage, installed-software, and running-process inventory. Requires at</span></span>
+<span id="cb4-13"><a href="#cb4-13" aria-hidden="true" tabindex="-1"></a><span class="co">  # least one operator-supplied community string; default communities are never guessed.</span></span>
+<span id="cb4-14"><a href="#cb4-14" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">enable_snmp_mib_walk</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb4-15"><a href="#cb4-15" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">snmp_communities</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="st">&quot;REPLACE_WITH_AUTHORIZED_COMMUNITY&quot;</span><span class="kw">]</span></span>
+<span id="cb4-16"><a href="#cb4-16" aria-hidden="true" tabindex="-1"></a><span class="co">  # Candidate-name object-storage checks (AWS S3, Azure Blob, GCS, DigitalOcean).</span></span>
+<span id="cb4-17"><a href="#cb4-17" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">enable_cloud_bucket_discovery</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb4-18"><a href="#cb4-18" aria-hidden="true" tabindex="-1"></a><span class="co">  # Non-intrusive handshake and version extraction for MySQL, PostgreSQL, Redis,</span></span>
+<span id="cb4-19"><a href="#cb4-19" aria-hidden="true" tabindex="-1"></a><span class="co">  # Cassandra, ClickHouse, InfluxDB, Oracle TNS, and MSSQL.</span></span>
+<span id="cb4-20"><a href="#cb4-20" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">enable_database</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb4-21"><a href="#cb4-21" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">enable_protocol_enumeration</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb4-22"><a href="#cb4-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb4-23"><a href="#cb4-23" aria-hidden="true" tabindex="-1"></a><span class="fu">portscan</span><span class="kw">:</span></span>
+<span id="cb4-24"><a href="#cb4-24" aria-hidden="true" tabindex="-1"></a><span class="co">  # Enables only the listed UDP ports. Include just authorized services.</span></span>
+<span id="cb4-25"><a href="#cb4-25" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">enable_udp</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb4-26"><a href="#cb4-26" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">udp_ports</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="dv">53</span><span class="kw">,</span><span class="at"> </span><span class="dv">69</span><span class="kw">,</span><span class="at"> </span><span class="dv">111</span><span class="kw">,</span><span class="at"> </span><span class="dv">123</span><span class="kw">,</span><span class="at"> </span><span class="dv">137</span><span class="kw">,</span><span class="at"> </span><span class="dv">500</span><span class="kw">,</span><span class="at"> </span><span class="dv">161</span><span class="kw">,</span><span class="at"> </span><span class="dv">1812</span><span class="kw">,</span><span class="at"> </span><span class="dv">1813</span><span class="kw">,</span><span class="at"> </span><span class="dv">1900</span><span class="kw">,</span><span class="at"> </span><span class="dv">5060</span><span class="kw">,</span><span class="at"> </span><span class="dv">5353</span><span class="kw">]</span></span>
+<span id="cb4-27"><a href="#cb4-27" aria-hidden="true" tabindex="-1"></a><span class="co">  # Requires raw-socket privileges. FIN, NULL, XMAS, and ACK are explicit;</span></span>
+<span id="cb4-28"><a href="#cb4-28" aria-hidden="true" tabindex="-1"></a><span class="co">  # if privileges are unavailable, Enumscan records its connect-probe fallback.</span></span>
+<span id="cb4-29"><a href="#cb4-29" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">enable_raw_scanning</span><span class="kw">:</span><span class="at"> </span><span class="ch">true</span></span>
+<span id="cb4-30"><a href="#cb4-30" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">raw_techniques</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="st">&quot;FIN&quot;</span><span class="kw">,</span><span class="at"> </span><span class="st">&quot;NULL&quot;</span><span class="kw">,</span><span class="at"> </span><span class="st">&quot;XMAS&quot;</span><span class="kw">,</span><span class="at"> </span><span class="st">&quot;ACK&quot;</span><span class="kw">]</span></span></code></pre></div>
+<p>NSEC walking never attempts a zone transfer and uses only the
+configured resolver. Raw TCP techniques are supported on Linux and macOS
+only; decoy and idle scanning are intentionally rejected. Keep these
+settings <code>false</code> or empty until the engagement authorization
+covers them.</p>
 <h2 id="credentials">Credentials</h2>
 <p>YAML stores environment-variable or secret-manager references, never
 secret values. Examples include <code>database.postgres_dsn_env</code>,
@@ -152,64 +192,98 @@ secret values. Examples include <code>database.postgres_dsn_env</code>,
 <h2 id="templates">Templates</h2>
 <p>List the assessment-specific templates and create a private working
 copy:</p>
-<div class="sourceCode" id="cb4"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> scan-templates</span>
-<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> new-scan-config TEMPLATE=web OUTPUT_CONFIG=configs/acme-web.yaml</span></code></pre></div>
+<div class="sourceCode" id="cb5"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> scan-templates</span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> new-scan-config TEMPLATE=web OUTPUT_CONFIG=configs/acme-web.yaml</span></code></pre></div>
 <p>The copier refuses to overwrite an existing file and sets the new
 file to mode <code>0600</code>. Available template names are:</p>
 <table>
 <thead>
 <tr>
 <th>Name</th>
+<th>Wizard id</th>
 <th>Intended starting point</th>
 </tr>
 </thead>
 <tbody>
 <tr>
+<td><code>quick</code></td>
+<td><code>quick</code></td>
+<td>Fast top-port surface pass</td>
+</tr>
+<tr>
+<td><code>standard</code></td>
+<td><code>standard</code></td>
+<td>Balanced discovery, service, and web review</td>
+</tr>
+<tr>
+<td><code>external</code></td>
 <td><code>external</code></td>
 <td>Public perimeter, DNS, TLS, HTTP, and services</td>
 </tr>
 <tr>
 <td><code>internal</code></td>
+<td><code>network</code></td>
 <td>Internal host and read-only service inventory</td>
 </tr>
 <tr>
+<td><code>web</code></td>
 <td><code>web</code></td>
 <td>Bounded unauthenticated web application review</td>
 </tr>
 <tr>
 <td><code>api</code></td>
+<td><code>api</code></td>
 <td>REST, GraphQL, OpenAPI, SOAP, and optional gRPC discovery</td>
 </tr>
 <tr>
 <td><code>active-directory</code></td>
+<td><code>active_directory</code></td>
 <td>Unauthenticated AD endpoint fingerprinting</td>
 </tr>
 <tr>
+<td><code>kubernetes</code></td>
 <td><code>kubernetes</code></td>
 <td>Kubernetes API and node metadata enumeration</td>
 </tr>
 <tr>
 <td><code>cloud</code></td>
+<td><code>cloud</code></td>
 <td>Cloud-facing endpoint inventory</td>
 </tr>
 <tr>
 <td><code>bug-bounty</code></td>
+<td><code>bug_bounty</code></td>
 <td>Conservative program-scoped surface discovery</td>
 </tr>
 <tr>
+<td><code>compliance</code></td>
 <td><code>compliance</code></td>
 <td>Evidence-oriented service and web hardening review</td>
 </tr>
 <tr>
 <td><code>passive</code></td>
+<td><code>passive</code></td>
 <td>Provider-assisted discovery, initially disabled</td>
 </tr>
 <tr>
+<td><code>exhaustive</code></td>
+<td><code>all</code></td>
+<td>Full-port sweep with specialized protocols, opt-in gated</td>
+</tr>
+<tr>
 <td><code>active-testing</code></td>
+<td>-</td>
 <td>Separate Tier 4 authorization workflow</td>
 </tr>
 </tbody>
 </table>
+<p>Every shipped template in <code>configs/templates/</code> is
+reachable from the wizard catalog, and every catalog entry has a shipped
+file — a test enforces both directions. The catalog is served read-only
+from <code>GET /api/v1/engagement/templates</code> (id, name,
+description, profile, focus areas, modules, and recommended opt-ins),
+which is what the dashboard's <strong>New engagement</strong> picker
+renders.</p>
 <p>Additional infrastructure templates remain available directly:
 <code>configs/scan.template.yaml</code>,
 <code>configs/production.yaml</code>,

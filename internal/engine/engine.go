@@ -108,6 +108,9 @@ func (e Engine) Run(ctx context.Context, scanID string) error {
 		queue.Register(modules.NewSNMPWalkFingerprintWithConfig(e.db, guard, cfg.Specialized))
 		queue.Register(modules.NewOSStackFingerprint(e.db, guard))
 		queue.Register(modules.NewTLSFingerprinter(e.db, guard))
+		if cfg.ActiveTesting.Enabled {
+			queue.Register(modules.NewTier4TLSRunner(e.db, guard, cfg.ActiveTesting))
+		}
 	}
 	if config.ModuleEnabled(cfg, config.ModuleHTTP) {
 		queue.Register(modules.NewHTTP(e.db, guard, cfg.HTTP))

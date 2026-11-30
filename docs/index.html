@@ -89,6 +89,19 @@ reference</a></li>
 guide</a></li>
 <li><a href="plugin_sdk.html">Plugin SDK</a></li>
 </ul>
+<h1 id="advanced-dns-discovery">Advanced DNS discovery</h1>
+<p>DNSSEC signature checks and NSEC traversal are disabled by default.
+Set <code>discovery.enable_dnssec_validation: true</code> to record
+resolver-visible DNSKEY and RRSIG validation evidence. NSEC traversal
+additionally requires <code>discovery.enable_nsec_walking: true</code>;
+it is bounded by <code>discovery.nsec_walk_max_records</code> (1–128,
+default 16), uses only the operator-configured resolver, and never
+attempts AXFR.</p>
+<p>For zones signed with NSEC3, set
+<code>discovery.enable_nsec3_walking: true</code> to follow the hashed
+denial-of-existence chain instead. NSEC3 owners are salted hashes, so
+the walk recovers chain structure and opt-out posture rather than host
+names; it uses the same record bound and configured resolver.</p>
   </main>
   <footer>
     Enumscan is for explicitly authorized security assessments. Generated from the canonical Markdown documentation.
