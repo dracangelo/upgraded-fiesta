@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Enumscan documentation for authorized security assessments">
+  <title>Dashboard operator guide — Enumscan documentation</title>
+  <link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="brand" href="index.html">enumscan docs</a>
+      <nav class="doc-nav" aria-label="Documentation">
+        <a href="getting-started.html">Start</a>
+        <a href="configuration.html">Configure</a>
+        <a href="cli.html">CLI</a>
+        <a href="capabilities.html">Capabilities</a>
+        <a href="scanning.html">Scanning</a>
+        <a href="reporting-api.html">API &amp; reports</a>
+        <a href="operations.html">Operations</a>
+        <a href="security.html">Security</a>
+        <a href="architecture-guide.html">Architecture</a>
+        <a href="plugins.html">Plugins</a>
+        <a href="development.html">Develop</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+<h1 id="dashboard-operator-guide">Dashboard operator guide</h1>
+<p>The dashboard is a local, single-page operator console served by the
+enumscan API server. It renders persisted scan evidence; it never
+invents assets, findings, or relationships. Every view belongs to one
+<strong>scan ID</strong>, so most "empty" screens mean the selected scan
+has no recorded evidence yet, not that the console is broken.</p>
+<p>Start it with:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> dashboard CONFIG=configs/example.yaml          <span class="co"># equivalent: make serve</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="ex">enumscan</span> <span class="at">-config</span> configs/example.yaml server <span class="at">--port</span> 8080</span></code></pre></div>
+<p>The server binds to <code>127.0.0.1</code> by default and refuses a
+non-loopback listener without TLS. The dashboard bundle is embedded in
+the binary, so it needs no network access, no CDN, and no Node.js at
+runtime.</p>
+<h2 id="contents">Contents</h2>
+<ul>
+<li><a href="#before-data-appears">Before data appears</a></li>
+<li><a href="#scan-context-and-the-header">Scan context and the
+header</a></li>
+<li><a href="#the-16-views">The 16 views</a>
+<ul>
+<li><a href="#1-vision">Vision</a> · <a href="#2-overview">Overview</a>
+· <a href="#3-host-discovery-phase-01">Host Discovery</a> · <a
+href="#4-ports--services-phases-0203">Ports &amp; Services</a></li>
+<li><a href="#5-web--technology-phases-0508">Web &amp; Technology</a> ·
+<a href="#6-vulnerabilities-phases-2021">Vulnerabilities</a> · <a
+href="#7-correlation-phase-27">Correlation</a></li>
+<li><a href="#8-asset-graph-phase-28">Asset Graph</a> · <a
+href="#9-neo4j-graph-phase-28">Neo4j Graph</a> · <a
+href="#10-knowledge-graph-phase-36">Knowledge Graph</a></li>
+<li><a href="#11-reports-phase-29">Reports</a> · <a
+href="#12-screenshots-phase-26">Screenshots</a> · <a
+href="#13-live-telemetry">Live Telemetry</a></li>
+<li><a href="#14-scan-history">Scan History</a> · <a
+href="#15-search--saved-queries">Search &amp; Saved Queries</a> · <a
+href="#16-integrations">Integrations</a></li>
+</ul></li>
+<li><a href="#read-only-versus-interactive">Read-only versus
+interactive</a></li>
+<li><a href="#troubleshooting">Troubleshooting</a></li>
+</ul>
+<p>The sidebar groups views as <strong>Product</strong> (Vision),
+<strong>Console</strong> (Overview), <strong>Pipeline</strong> (phases
+01–36), and <strong>System</strong> (operational views).</p>
+<h2 id="before-data-appears">Before data appears</h2>
+<p>A fresh install shows a working console with empty views. That is
+expected. Work through these steps in order; stop when you have what you
+need.</p>
+<ol type="1">
+<li><strong>A configuration and an initialized datastore.</strong> The
+console reads the same database the CLI writes. Run
+<code>make init-db CONFIG=&lt;config&gt;</code> once, and confirm
+<code>database.path</code> points at the file you intend to
+inspect.</li>
+<li><strong>An authorized scope in the server configuration.</strong>
+<code>Start scan</code> uses the server's configuration, and the server
+refuses to dispatch without a target inside scope and a written
+<code>scope.authorization</code> value. Fill both in the configuration,
+not in the browser.</li>
+<li><strong>A scan.</strong> Either press <strong>Start scan</strong> in
+the header (target and profile come from the header fields), use
+<strong>Upload YAML</strong> to validate and run an operator-supplied
+configuration, or run
+<code>make scan CONFIG=&lt;config&gt; SCAN_ID=&lt;id&gt;</code> and
+enter that ID in the header. Evidence views stay empty until a scan
+records assets.</li>
+<li><strong>Vulnerability enrichment (optional).</strong> The
+Vulnerabilities view shows CVSS, EPSS, and CISA KEV columns only for
+findings matched against a local NVD mirror. Import a delta with
+<code>enumscan -config &lt;config&gt; import-nvd -file &lt;nvd-delta.json&gt;</code>;
+without it, scan findings still appear but those columns stay
+empty.</li>
+<li><strong>Neo4j (optional).</strong> The Neo4j view needs
+<code>neo4j.uri</code>, <code>neo4j.username</code>, and
+<code>neo4j.password_env</code> in the server configuration, the named
+password variable exported in the server process, and an explicit
+<code>make sync-neo4j CONFIG=&lt;config&gt; SCAN_ID=&lt;id&gt;</code>.
+Until then the view shows a setup card with the exact steps and
+command.</li>
+<li><strong>Screenshots (optional).</strong> The gallery lists only
+checksum-verified artifacts from a configured local renderer. Set the
+renderer command and output directory, and enable captures; the default
+configuration disables them.</li>
+<li><strong>Passive-provider checks (optional).</strong> The
+Integrations view reports readiness from configuration and environment
+variables only. Configure sources, then preflight with
+<code>make doctor</code>.</li>
+</ol>
+<p>One authentication caveat: when API tokens are configured
+(<code>ENUMSCAN_API_TOKENS</code> or a static key), every request —
+including the page itself — requires <code>X-API-Key</code> or a bearer
+token, and the bundled console has no token prompt. Use it against a
+loopback server without tokens, or in front of a proxy that adds the
+header. Do not expose an unauthenticated console beyond loopback.</p>
+<h2 id="scan-context-and-the-header">Scan context and the header</h2>
+<p>The header is the console's only global control surface:</p>
+<table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Scan ID</strong> + <strong>Load scan</strong></td>
+<td>Selects the scan every view reads. The ID is mirrored into the URL
+fragment, so reloading keeps it. Defaults to <code>default</code>. Enter
+also loads.</td>
+</tr>
+<tr>
+<td><strong>Target</strong> + profile</td>
+<td>Inputs used by <code>Start scan</code> (or <strong>New scan</strong>
+on Overview). Selecting a profile does not change an existing scan.</td>
+</tr>
+<tr>
+<td><strong>Start scan</strong></td>
+<td><code>POST /api/v1/scans/run</code>. Dispatches immediately against
+the configured scope and switches the console to the new scan ID.</td>
+</tr>
+<tr>
+<td><strong>Upload YAML</strong></td>
+<td>Opens the upload dialog. The file is parsed and scope-checked by the
+server before anything runs; it can narrow the authorized scope, never
+widen it. 512 KiB limit, <code>.yaml</code>/<code>.yml</code> only.</td>
+</tr>
+<tr>
+<td><strong>New engagement</strong></td>
+<td>Opens the engagement wizard. It downloads a generated YAML
+configuration; nothing is written to the server.</td>
+</tr>
+<tr>
+<td><strong>Theme</strong></td>
+<td>Light/dark toggle, stored in browser <code>localStorage</code>
+only.</td>
+</tr>
+</tbody>
+</table>
+<p>The header's status line shows the current phase and completed module
+count from <code>/api/v1/metrics</code>. The console polls the snapshot
+every four seconds, so views update without manual refreshes; streaming
+views use server-sent events.</p>
+<h2 id="the-16-views">The 16 views</h2>
+<h3 id="1-vision">1. Vision</h3>
+<p><strong>Shows:</strong> the product charter, the four safety rules
+(scope before packets, double-gated intrusive checks, evidence not
+exploitation, local by default), and the full capability posture —
+counts and per-category entries with status (Implemented, Experimental,
+Gated, Planned, Excluded) read from <code>/api/v1/capabilities</code>,
+the same manifest behind <code>enumscan capabilities</code>.</p>
+<p><strong>Read-only.</strong> The only actions are <strong>New
+engagement</strong> (downloads a YAML configuration) and <strong>Open
+scan overview</strong> (navigation). An empty state here means the API
+is unreachable, not that the scan is empty.</p>
+<h3 id="2-overview">2. Overview</h3>
+<p><strong>Shows:</strong> five headline counters (live hosts, open
+ports, technologies, secret indicators, critical findings), pipeline
+progress (scan status, active workers, queued events, running modules,
+queue ETA, completed/failed module runs, throughput, completion), the
+findings-by-severity donut, and summary cards for coordinator
+agents/jobs, capability counts, and the most recent audit action. The
+live findings feed lists the five newest findings.</p>
+<p><strong>Interactive.</strong> This is the only view with scan
+control: <strong>New scan</strong>, <strong>Pause</strong>, and
+<strong>Resume</strong> (<code>POST /api/v1/scans/run</code>,
+<code>/pause</code>, <code>/resume</code>). Pause and resume apply to
+the selected scan ID. <strong>Export report</strong> only navigates to
+Reports.</p>
+<h3 id="3-host-discovery-phase-01">3. Host Discovery (phase 01)</h3>
+<p><strong>Shows:</strong> the resolved asset table — type, asset value,
+parent/scope, and status metadata — with a client-side filter. Long
+inventories are capped at 500 rendered rows, and the footer says so; use
+the filter to narrow, or the API for complete exports.</p>
+<p><strong>Read-only.</strong> <strong>Re-run discovery</strong> only
+re-reads current evidence; it does not re-run modules or send
+traffic.</p>
+<h3 id="4-ports--services-phases-0203">4. Ports &amp; Services (phases
+02–03)</h3>
+<p><strong>Shows:</strong> counts of service/port records, open TCP, and
+open UDP, followed by the service-fingerprint table (host, port,
+service, version, confidence). UDP appears only when UDP probing was
+enabled for the engagement.</p>
+<p><strong>Read-only.</strong></p>
+<h3 id="5-web--technology-phases-0508">5. Web &amp; Technology (phases
+05–08)</h3>
+<p><strong>Shows:</strong> detected-stack chips (up to 40
+technology/HTTP/TLS evidence records) and a security-header audit
+listing header, cookie, CORS, and clickjacking findings with
+severity.</p>
+<p><strong>Read-only.</strong> Both panels state explicitly when no HTTP
+evidence has been recorded, which usually means the scan had no web
+targets or the crawler was disabled.</p>
+<h3 id="6-vulnerabilities-phases-2021">6. Vulnerabilities (phases
+20–21)</h3>
+<p><strong>Shows:</strong> the findings table with severity, title,
+asset, CVSS, EPSS, and a KEV flag. Enrichment columns are populated from
+the local NVD mirror, so they are empty until a delta is imported (see
+<a href="#before-data-appears">Before data appears</a>).</p>
+<p><strong>Read-only.</strong> <strong>Re-run vuln intel</strong>
+re-reads current findings; it does not import data or start an analysis
+pass.</p>
+<h3 id="7-correlation-phase-27">7. Correlation (phase 27)</h3>
+<p><strong>Shows:</strong> stored correlation inputs — the findings that
+correlation can consume — as a single feed. The view deliberately
+renders no synthetic or speculative attack paths; paths exist only when
+the pipeline recorded them.</p>
+<p><strong>Read-only.</strong> Start with
+<code>make correlate CONFIG=&lt;config&gt; SCAN_ID=&lt;id&gt;</code> to
+build exposure relationships before expecting a populated view.</p>
+<h3 id="8-asset-graph-phase-28">8. Asset Graph (phase 28)</h3>
+<p><strong>Shows:</strong> an SVG chart of recorded nodes and edges,
+with a relationship filter (<strong>All Relationships</strong>,
+<strong>Attack Surface</strong>, <strong>Attack Path</strong>).
+Selecting a node (click or Enter) shows its label and type beneath the
+chart. Layout is a fixed grid, not a force simulation, so positions are
+stable between refreshes; only the first 48 nodes are drawn.</p>
+<p><strong>Read-only.</strong> This is the local, evidence-backed graph.
+It works without Neo4j.</p>
+<h3 id="9-neo4j-graph-phase-28">9. Neo4j Graph (phase 28)</h3>
+<p><strong>Shows:</strong> the graph returned by one fixed, scan-scoped
+server-side query against the configured Neo4j instance. This view never
+sends user-supplied Cypher and has no query box.</p>
+<p><strong>Read-only.</strong> <strong>Refresh graph</strong> re-runs
+the read. When synchronization is not configured (HTTP 503, code
+<code>neo4j_not_configured</code>), the view renders a setup card with
+the three configuration keys, the sync command, and retry/fallback
+buttons. A node-less result means the scan has not been synchronized;
+run
+<code>make sync-neo4j CONFIG=&lt;config&gt; SCAN_ID=&lt;id&gt;</code>.
+<strong>View local graph</strong> switches to the Asset Graph, which
+needs no external service.</p>
+<h3 id="10-knowledge-graph-phase-36">10. Knowledge Graph (phase 36)</h3>
+<p><strong>Shows:</strong> a searchable, type-filtered node table
+(Asset, Service, Technology, Secret, Identity, Cloud) over
+<code>/api/v1/knowledge-graph</code>, plus the selected node's ID, type,
+and label. The query is a server-side filter, not free-form Cypher or
+SQL; an empty result means no stored relationship matched.</p>
+<p><strong>Read-only.</strong></p>
+<h3 id="11-reports-phase-29">11. Reports (phase 29)</h3>
+<p><strong>Shows:</strong> a reference panel — available formats (JSON,
+Markdown, HTML, PDF, SARIF, Neo4j/Cypher/JSON) and the exact CLI
+invocation. The console does not generate or store reports; it
+intentionally shows no size estimate before a report exists.</p>
+<p><strong>Read-only.</strong> Generate reports with
+<code>make report CONFIG=&lt;config&gt; SCAN_ID=&lt;id&gt; FORMAT=&lt;format&gt;</code>;
+see <a href="reporting-api.html">Reports, dashboard, and API</a>.</p>
+<h3 id="12-screenshots-phase-26">12. Screenshots (phase 26)</h3>
+<p><strong>Shows:</strong> a gallery of browser captures with their
+target and metadata, served from
+<code>/api/v1/screenshots/&lt;id&gt;/content</code>. Only artifacts the
+API has integrity-checked are listed.</p>
+<p><strong>Read-only.</strong> The empty state is the normal result of a
+disabled renderer; see step 6 of <a href="#before-data-appears">Before
+data appears</a>.</p>
+<h3 id="13-live-telemetry">13. Live Telemetry</h3>
+<p><strong>Shows:</strong> a scrolling log terminal fed by the
+<code>/api/v1/logs/stream</code> server-sent-event stream for the
+selected scan, keeping the most recent 100 entries. It shows nothing
+before a scan produces log events.</p>
+<p><strong>Read-only.</strong></p>
+<h3 id="14-scan-history">14. Scan History</h3>
+<p><strong>Shows:</strong> up to 50 persisted scans with status, start
+time, and asset, finding, and event counts. <strong>Open</strong>
+selects that scan and jumps to Overview; it changes only the console's
+context.</p>
+<p><strong>Read-only</strong> with respect to scan data.</p>
+<h3 id="15-search--saved-queries">15. Search &amp; Saved Queries</h3>
+<p><strong>Shows:</strong> a search box over the selected scan's assets
+and findings (<code>GET /api/v1/search</code>) and the list of saved
+queries, which fill the search box when clicked. Saved queries store the
+search text only — never evidence or credentials.</p>
+<p><strong>Interactive.</strong> <strong>Save current query</strong>
+writes a named query to the local database
+(<code>POST /api/v1/saved-queries</code>). This is the only view whose
+action persists data.</p>
+<h3 id="16-integrations">16. Integrations</h3>
+<p><strong>Shows:</strong> one card per configured passive-intelligence
+provider with status, mode, declared capabilities, API contract version,
+credential status (never the value), remaining quota and reset time,
+update status, and missing environment variables, plus any configuration
+warnings.</p>
+<p><strong>Read-only.</strong> No provider is contacted from this view.
+Use <code>make doctor</code> for an offline preflight and
+<code>make doctor-remote</code> for an explicit, bounded probe.</p>
+<h2 id="read-only-versus-interactive">Read-only versus interactive</h2>
+<table>
+<thead>
+<tr>
+<th>View</th>
+<th>Mutates scan data</th>
+<th>Writes anything</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Vision, Host Discovery, Ports &amp; Services, Web &amp; Technology,
+Vulnerabilities, Correlation, Asset Graph, Neo4j Graph, Knowledge Graph,
+Reports, Screenshots, Live Telemetry, Scan History, Integrations</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Overview</td>
+<td>Yes — run, pause, resume a scan</td>
+<td>Scan state</td>
+</tr>
+<tr>
+<td>Search &amp; Saved Queries</td>
+<td>No</td>
+<td>Saved query only</td>
+</tr>
+</tbody>
+</table>
+<p>Global actions that change state: <strong>Start scan</strong> and
+<strong>Upload YAML</strong> in the header; <strong>New
+engagement</strong> downloads a file and writes nothing. Everything else
+is a read of persisted evidence or a client-side filter. The dashboard
+exposes no finding review, assignment, or secret-management actions.</p>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Meaning and next step</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Status message "Evidence connection unavailable. Check the local API
+and selected scan ID."</td>
+<td>The snapshot request failed: the server is down, the scan ID does
+not exist, or a token-protected API rejected the call. Fix the server or
+the ID; start a scan if the database is empty.</td>
+</tr>
+<tr>
+<td>Every view is empty, the header shows no scan</td>
+<td>No scan is selected or the database has none. Run a scan and enter
+its ID, or pick one in Scan History.</td>
+</tr>
+<tr>
+<td>"Neo4j synchronization is not configured" card</td>
+<td>Expected until <code>neo4j.*</code> is configured, the password
+variable is exported, and the scan is synchronized. Follow the card's
+steps, then <strong>Refresh graph</strong>.</td>
+</tr>
+<tr>
+<td>Neo4j card says the graph is unavailable</td>
+<td>The endpoint or credentials are unreachable from the server. Retry
+after fixing connectivity; the view never accepts custom Cypher.</td>
+</tr>
+<tr>
+<td>Graph or Knowledge Graph shows no nodes</td>
+<td>No evidence of that type is stored for this scan, or the relevant
+analysis pass has not run. Try the Asset Graph with <strong>All
+Relationships</strong>, then run the corresponding CLI command.</td>
+</tr>
+<tr>
+<td>Vulnerability CVSS/EPSS/KEV columns are empty</td>
+<td>No NVD mirror data has been imported, or no finding matched a
+CPE.</td>
+</tr>
+<tr>
+<td>Screenshot gallery is empty</td>
+<td>The renderer is disabled or no integrity-checked artifact
+exists.</td>
+</tr>
+<tr>
+<td>Integrations says no sources are configured</td>
+<td><code>passive_intel</code> is empty or disabled. Add only sources
+authorized for the engagement.</td>
+</tr>
+<tr>
+<td>Views fit at desktop and tablet widths but the table scrolls
+sideways</td>
+<td>Expected: wide tables scroll horizontally below the tablet
+breakpoint, and the sidebar collapses.</td>
+</tr>
+</tbody>
+</table>
+<p>For the API behind the console, see <a href="api_contracts.html">API
+contracts</a> and <a href="reporting-api.html">Reports, dashboard, and
+API</a>. For starting, stopping, and backing up the server, see the <a
+href="operations.html">operations guide</a>.</p>
+  </main>
+  <footer>
+    Enumscan is for explicitly authorized security assessments. Generated from the canonical Markdown documentation.
+  </footer>
+</body>
+</html>

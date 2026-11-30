@@ -14,6 +14,7 @@ The Markdown files are canonical. Matching HTML pages are generated with
 - [Generated capability manifest](capabilities.md) — authoritative implementation and gating status.
 - [Scanning and modules](scanning.md) — discovery, port, HTTP, specialized, passive, and active modules.
 - [Reports, dashboard, and API](reporting-api.md) — outputs, local UI, authentication, and integrations.
+- [Dashboard operator guide](dashboard.md) — every console view, read-only versus interactive, and what a fresh install needs before data appears.
 
 ## Operate enumscan
 

@@ -34,6 +34,8 @@ build_page capabilities.md capabilities.html
 build_page architecture.md architecture-guide.html
 build_page scanning.md scanning.html
 build_page reporting-api.md reporting-api.html
+build_page dashboard.md dashboard.html
+build_page api_contracts.md api_contracts.html
 build_page operations.md operations.html
 build_page security.md security.html
 build_page plugins.md plugins.html
