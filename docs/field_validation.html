@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Enumscan documentation for authorized security assessments">
+  <title>Production-shaped field
+validation — Enumscan documentation</title>
+  <link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="brand" href="index.html">enumscan docs</a>
+      <nav class="doc-nav" aria-label="Documentation">
+        <a href="getting-started.html">Start</a>
+        <a href="configuration.html">Configure</a>
+        <a href="cli.html">CLI</a>
+        <a href="capabilities.html">Capabilities</a>
+        <a href="scanning.html">Scanning</a>
+        <a href="reporting-api.html">API &amp; reports</a>
+        <a href="operations.html">Operations</a>
+        <a href="security.html">Security</a>
+        <a href="architecture-guide.html">Architecture</a>
+        <a href="plugins.html">Plugins</a>
+        <a href="development.html">Develop</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+<h1 id="production-shaped-field-validation">Production-shaped field
+validation</h1>
+<p><code>make field-validation</code> is a network-free regression gate.
+It records the capability manifest, environment metadata, pipeline
+benchmark, thresholds, and checksums. It is not evidence that an
+authorized production engagement has been validated.</p>
+<h2 id="required-authorized-validation-record">Required authorized
+validation record</h2>
+<p>For every release candidate, create a private record that contains no
+customer targets, credentials, response bodies, or evidence values.
+Record only:</p>
+<ul>
+<li>release version, commit, artifact checksum, operating system, and
+datastore;</li>
+<li>authorized environment class (small, medium, or large), network
+conditions, and enabled profile;</li>
+<li>target count, elapsed time, peak process memory, datastore growth,
+retries, module failures, and verified/heuristic finding counts;</li>
+<li>restart/resume, retention/purge, credential-rotation, and
+backup/restore exercise outcomes; and</li>
+<li>the operator, authorization reference, timestamp, and approval
+decision.</li>
+</ul>
+<h2 id="release-thresholds">Release thresholds</h2>
+<p>A candidate fails the validation gate when any of the following is
+true:</p>
+<ul>
+<li>a scan finishes with an unacknowledged module failure;</li>
+<li>restart/resume loses evidence or creates duplicate evidence;</li>
+<li>a recovery drill cannot restore and migrate a separate recovery
+database;</li>
+<li>the synthetic pipeline gate fails its recorded time, allocation, or
+memory ceiling; or</li>
+<li>an authorized field run exceeds its approved request, concurrency,
+storage, retry, or duration budget without a documented approval.</li>
+</ul>
+<p>Keep sanitized summaries and benchmark artifacts with the release
+evidence. Do not add live target data to this repository.</p>
+<h2 id="postgresql-recovery-drill">PostgreSQL recovery drill</h2>
+<p>Use the separate <a href="postgres_recovery.html">PostgreSQL recovery
+runbook</a>. The script only acts when the source and target DSNs
+differ, the target name contains <code>recovery</code>, and
+<code>ENUMSCAN_RECOVERY_CONFIRM=RESTORE_ENUMSCAN_RECOVERY</code> is set.
+It never prints either DSN.</p>
+  </main>
+  <footer>
+    Enumscan is for explicitly authorized security assessments. Generated from the canonical Markdown documentation.
+  </footer>
+</body>
+</html>

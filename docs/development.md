@@ -2,6 +2,9 @@
 
 ## Local checks
 
+[Make targets](make_targets.md) lists every target and its variables. The core
+checks are:
+
 ```sh
 make fmt-check
 make vet

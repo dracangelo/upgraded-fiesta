@@ -27,6 +27,7 @@ The Markdown files are canonical. Matching HTML pages are generated with
 
 - [Architecture](architecture.md) — event flow, packages, persistence, and extension points.
 - [Plugins and marketplace](plugins.md) — manifests, permissions, signing, installation, Lua, and gRPC.
+- [Make targets](make_targets.md) — every `Makefile` target, what it does, and the variables it reads.
 - [Development guide](development.md) — tests, formatting, verification, and contribution workflow.
 
 ## Stable legacy links

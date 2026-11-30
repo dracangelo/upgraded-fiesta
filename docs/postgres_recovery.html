@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Enumscan documentation for authorized security assessments">
+  <title>PostgreSQL backup, recovery, and retention
+operations — Enumscan documentation</title>
+  <link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="brand" href="index.html">enumscan docs</a>
+      <nav class="doc-nav" aria-label="Documentation">
+        <a href="getting-started.html">Start</a>
+        <a href="configuration.html">Configure</a>
+        <a href="cli.html">CLI</a>
+        <a href="capabilities.html">Capabilities</a>
+        <a href="scanning.html">Scanning</a>
+        <a href="reporting-api.html">API &amp; reports</a>
+        <a href="operations.html">Operations</a>
+        <a href="security.html">Security</a>
+        <a href="architecture-guide.html">Architecture</a>
+        <a href="plugins.html">Plugins</a>
+        <a href="development.html">Develop</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+<h1 id="postgresql-backup-recovery-and-retention-operations">PostgreSQL
+backup, recovery, and retention operations</h1>
+<p>This runbook documents and validates PostgreSQL-native backup,
+restore, point-in-time recovery, retention, schema rollback, and
+disaster recovery procedures. Run recovery exercises only from an
+authorized operator workstation with <code>pg_dump</code>,
+<code>pg_restore</code>, and <code>psql</code> installed.</p>
+<h2 id="preconditions">Preconditions</h2>
+<ul>
+<li>Create an empty, access-controlled target database whose
+DSN/database name includes <code>recovery</code>.</li>
+<li>Export <code>ENUMSCAN_POSTGRES_DSN</code> for the primary source
+database and <code>ENUMSCAN_POSTGRES_RECOVERY_DSN</code> for the
+isolated recovery target.</li>
+<li>Ensure accounts follow least privilege: backup role needs
+<code>SELECT</code> on all enumscan tables and sequences; recovery role
+needs full DDL/DML on the recovery database only.</li>
+<li>Record the written authorization reference and release version
+outside this repository. Never place either DSN in shell history, a
+config file, or logs.</li>
+</ul>
+<h2 id="recovery-drill-exercise">Recovery drill exercise</h2>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="bu">export</span> <span class="va">ENUMSCAN_RECOVERY_CONFIRM</span><span class="op">=</span>RESTORE_ENUMSCAN_RECOVERY</span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> postgres-recovery-drill</span></code></pre></div>
+<p>The automated drill:</p>
+<ol type="1">
+<li>Validates that source and recovery target DSNs are distinct.</li>
+<li>Validates that the recovery DSN explicitly contains
+<code>recovery</code> in its database name.</li>
+<li>Validates that explicit operator confirmation
+<code>ENUMSCAN_RECOVERY_CONFIRM=RESTORE_ENUMSCAN_RECOVERY</code> is
+set.</li>
+<li>Generates a mode-<code>0700</code> temporary custom-format dump
+(<code>pg_dump --format=custom</code>).</li>
+<li>Restores into the recovery database
+(<code>pg_restore --clean --if-exists</code>).</li>
+<li>Verifies migration ledger integrity
+(<code>SELECT COUNT(*) FROM postgres_schema_migrations</code>).</li>
+<li>Removes temporary dump files upon completion or interrupt.</li>
+</ol>
+<h2 id="point-in-time-recovery-pitr">Point-in-time recovery (PITR)</h2>
+<p>When continuous archiving is enabled in PostgreSQL:</p>
+<ol type="1">
+<li>Enable <code>wal_level = replica</code>,
+<code>archive_mode = on</code>, and <code>archive_command</code> to an
+access-controlled S3 or cold-storage bucket.</li>
+<li>Schedule daily base backups via
+<code>pg_basebackup -Ft -z -D &lt;backup_dir&gt;</code>.</li>
+<li>To recover to a specific timestamp before an incident:
+<ul>
+<li>Restore the base backup to an isolated node.</li>
+<li>Configure
+<code>recovery_target_time = 'YYYY-MM-DD HH:MM:SS UTC'</code>.</li>
+<li>Start the database in recovery mode; inspect <code>scan_runs</code>
+and <code>events</code> tables.</li>
+<li>Once validated, promote the standby node.</li>
+</ul></li>
+</ol>
+<h2 id="schema-migration-and-rollback">Schema migration and
+rollback</h2>
+<p>Enumscan manages PostgreSQL migrations through
+<code>postgres_schema_migrations</code>.</p>
+<ul>
+<li>To inspect current migrations:
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">psql</span> <span class="st">&quot;</span><span class="va">$ENUMSCAN_POSTGRES_DSN</span><span class="st">&quot;</span> <span class="at">-c</span> <span class="st">&quot;SELECT version, applied_at FROM postgres_schema_migrations ORDER BY version;&quot;</span></span></code></pre></div></li>
+<li>Before schema changes, take a transactional snapshot or
+custom-format backup.</li>
+<li>In case of a failed migration or operational incompatibility,
+restore from the snapshot or revert schema changes using explicit
+down-scripts tested against the recovery target before touching
+production.</li>
+</ul>
+<h2 id="data-retention-legal-hold-and-purge">Data retention, legal hold,
+and purge</h2>
+<ol type="1">
+<li><strong>Retention bounds</strong>: Purge completed scans older than
+the configured retention window (e.g. 90 days) using scoped transaction
+deletion:
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode sql"><code class="sourceCode sql"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">DELETE</span> <span class="kw">FROM</span> scan_runs <span class="kw">WHERE</span> finished_at <span class="op">&lt;</span> NOW() <span class="op">-</span> <span class="dt">INTERVAL</span> <span class="st">&#39;90 days&#39;</span> <span class="kw">AND</span> status <span class="op">=</span> <span class="st">&#39;completed&#39;</span>;</span></code></pre></div></li>
+<li><strong>Legal hold</strong>: Scans flagged with an active legal hold
+flag must be excluded from automated purge queries.</li>
+<li><strong>Audit record</strong>: Every purge operation logs the
+operator identity, timestamp, authorization reference, and affected scan
+IDs to <code>api_audit_log</code>.</li>
+</ol>
+<h2 id="post-recovery-credential-and-key-rotation">Post-recovery
+credential and key rotation</h2>
+<p>Immediately after completing a disaster-recovery or database-restore
+operation:</p>
+<ol type="1">
+<li>Rotate database connection credentials
+(<code>ENUMSCAN_POSTGRES_DSN</code>).</li>
+<li>Rotate operator and API authentication tokens.</li>
+<li>Verify that the envelope encryption key
+(<code>ENUMSCAN_ENCRYPTION_KEY</code>) can decrypt restored sensitive
+fields without errors.</li>
+<li>Confirm health status via <code>GET /api/v1/health</code> and verify
+coordinator fencing via <code>DistributedCoordinatorStatus</code>.</li>
+</ol>
+  </main>
+  <footer>
+    Enumscan is for explicitly authorized security assessments. Generated from the canonical Markdown documentation.
+  </footer>
+</body>
+</html>

@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Enumscan documentation for authorized security assessments">
+  <title>Make targets — Enumscan documentation</title>
+  <link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="brand" href="index.html">enumscan docs</a>
+      <nav class="doc-nav" aria-label="Documentation">
+        <a href="getting-started.html">Start</a>
+        <a href="configuration.html">Configure</a>
+        <a href="cli.html">CLI</a>
+        <a href="capabilities.html">Capabilities</a>
+        <a href="scanning.html">Scanning</a>
+        <a href="reporting-api.html">API &amp; reports</a>
+        <a href="operations.html">Operations</a>
+        <a href="security.html">Security</a>
+        <a href="architecture-guide.html">Architecture</a>
+        <a href="plugins.html">Plugins</a>
+        <a href="development.html">Develop</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+<h1 id="make-targets">Make targets</h1>
+<p>The repository <code>Makefile</code> is the supported shorthand for
+the <code>enumscan</code> CLI and the release/test tooling. Running
+<code>make</code> with no target prints the build's built-in summary
+(<code>make help</code>). This page documents every target, what it
+does, and the variables it reads.</p>
+<p>All targets run from the repository root. Most delegate to
+<code>go run ./cmd/enumscan -config &lt;CONFIG&gt; &lt;command&gt;</code>,
+so they behave exactly like the corresponding CLI command; see the <a
+href="cli.html">CLI reference</a> for command details.</p>
+<h2 id="common-variables">Common variables</h2>
+<p>Pass variables after the target, for example
+<code>make scan CONFIG=configs/acme.yaml SCAN_ID=acme-001</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Used by</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>CONFIG</code></td>
+<td><code>configs/example.yaml</code></td>
+<td>Most targets</td>
+<td>Scan or server configuration file.</td>
+</tr>
+<tr>
+<td><code>SCAN_ID</code></td>
+<td><em>(empty)</em></td>
+<td>Scan, report, analyze, and delivery targets</td>
+<td>Existing or new scan identifier. Required where noted.</td>
+</tr>
+<tr>
+<td><code>FORMAT</code></td>
+<td><code>markdown</code></td>
+<td><code>report</code></td>
+<td>Report format passed to <code>report -format</code>.</td>
+</tr>
+<tr>
+<td><code>VALIDATE_FORMAT</code></td>
+<td><code>text</code></td>
+<td><code>validate-config</code></td>
+<td>Output format for validation (<code>text</code> or
+<code>json</code>).</td>
+</tr>
+<tr>
+<td><code>TEMPLATE</code></td>
+<td><em>(empty)</em></td>
+<td><code>new-scan-config</code></td>
+<td>Assessment template name; list them with
+<code>make scan-templates</code>.</td>
+</tr>
+<tr>
+<td><code>OUTPUT_CONFIG</code></td>
+<td><code>configs/my-scan.yaml</code></td>
+<td><code>new-scan-config</code></td>
+<td>Destination file for a generated configuration.</td>
+</tr>
+<tr>
+<td><code>ENGAGEMENT_CONFIG</code></td>
+<td><code>configs/engagement.yaml</code></td>
+<td><code>engagement-wizard</code></td>
+<td>Destination file for the wizard's private configuration.</td>
+</tr>
+<tr>
+<td><code>ACTIVE_CONFIG</code></td>
+<td><code>configs/my-active-scan.yaml</code></td>
+<td><code>active-scan-template</code></td>
+<td>Destination file for the Tier 4 template copy.</td>
+</tr>
+<tr>
+<td><code>WEB_CONFIG</code></td>
+<td><code>configs/my-web-scan.yaml</code></td>
+<td><code>web-template</code></td>
+<td>Destination file for the web template copy.</td>
+</tr>
+<tr>
+<td><code>QUICK_CONFIG</code></td>
+<td><code>configs/my-quick-scan.yaml</code></td>
+<td><code>quick-template</code></td>
+<td>Destination file for the quick template copy.</td>
+</tr>
+<tr>
+<td><code>STANDARD_CONFIG</code></td>
+<td><code>configs/my-standard-scan.yaml</code></td>
+<td><code>standard-template</code></td>
+<td>Destination file for the standard template copy.</td>
+</tr>
+<tr>
+<td><code>EXHAUSTIVE_CONFIG</code></td>
+<td><code>configs/my-exhaustive-scan.yaml</code></td>
+<td><code>exhaustive-template</code></td>
+<td>Destination file for the exhaustive template copy.</td>
+</tr>
+<tr>
+<td><code>BASELINE_SCAN</code></td>
+<td><em>(empty)</em></td>
+<td><code>compare-scans</code></td>
+<td>Earlier scan used as the comparison baseline.</td>
+</tr>
+<tr>
+<td><code>CURRENT_SCAN</code></td>
+<td><em>(empty)</em></td>
+<td><code>compare-scans</code></td>
+<td>Later scan compared against the baseline.</td>
+</tr>
+<tr>
+<td><code>BACKUP_PATH</code></td>
+<td><em>(empty)</em></td>
+<td><code>backup-encrypted</code></td>
+<td>Destination path for the encrypted backup archive.</td>
+</tr>
+<tr>
+<td><code>BACKUP_KEY_ENV</code></td>
+<td><code>ENUMSCAN_BACKUP_KEY</code></td>
+<td><code>backup-encrypted</code></td>
+<td>Environment variable holding the AES-256 key.</td>
+</tr>
+<tr>
+<td><code>VERSION</code></td>
+<td><code>dev</code></td>
+<td>Release packaging targets</td>
+<td>Version stamped into archive, package, and manifest names.</td>
+</tr>
+<tr>
+<td><code>BIN</code></td>
+<td><code>dist/enumscan</code></td>
+<td><code>build</code>, <code>reproducible</code></td>
+<td>Output path for the local binary.</td>
+</tr>
+<tr>
+<td><code>GO</code>, <code>GOCACHE</code>, <code>GOFLAGS</code></td>
+<td><code>go</code>, <code>/tmp/enumscan-go-build</code>,
+<code>-trimpath -buildvcs=true</code></td>
+<td>Build and test targets</td>
+<td>Toolchain overrides for constrained or CI environments.</td>
+</tr>
+</tbody>
+</table>
+<p>Some targets read additional variables that have no Makefile default
+and must be supplied: <code>AGENT_ID</code> and
+<code>COORDINATOR_URL</code> (<code>distributed-agent</code>),
+<code>REPO</code> (<code>git-secrets</code>), <code>WEBHOOK_URL</code>
+(<code>notify-webhook</code>), <code>SLACK_WEBHOOK_URL</code>
+(<code>notify-slack</code>), and <code>SMTP_SERVER</code>,
+<code>EMAIL_FROM</code>, <code>EMAIL_TO</code>, plus the optional
+<code>SMTP_USERNAME</code> (<code>notify-email</code>).</p>
+<h2 id="help-and-documentation">Help and documentation</h2>
+<table>
+<thead>
+<tr>
+<th>Target</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>help</code></td>
+<td>Print the built-in summary of operator targets and example
+invocations. This is also the default goal, so bare <code>make</code>
+prints it.</td>
+</tr>
+<tr>
+<td><code>docs</code></td>
+<td>Regenerate the HTML manual from the canonical Markdown in
+<code>docs/</code> using <code>scripts/build_docs.sh</code> (requires
+Pandoc).</td>
+</tr>
+<tr>
+<td><code>feature-status-check</code></td>
+<td>Run <code>scripts/check_feature_status.py</code> to verify the
+generated capability manifest still matches the implementation.</td>
+</tr>
+<tr>
+<td><code>field-validation</code></td>
+<td>Run the network-free field-validation gate: unit-tests the
+evaluator, then records benchmarks, the capability manifest, and
+checksums under <code>dist/field-validation/</code>.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="build-and-release">Build and release</h2>
+<table>
+<thead>
+<tr>
+<th>Target</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>build</code></td>
+<td>Compile the local binary to <code>$(BIN)</code>
+(<code>dist/enumscan</code>).</td>
+</tr>
+<tr>
+<td><code>build-cross</code></td>
+<td>Cross-compile pure-Go binaries for Linux amd64, macOS arm64, and
+Windows amd64 into <code>dist/</code>.</td>
+</tr>
+<tr>
+<td><code>release-archives</code></td>
+<td>Package already-built binaries into versioned, self-contained
+archives in <code>dist/</code> via
+<code>scripts/package_release.sh</code>.</td>
+</tr>
+<tr>
+<td><code>system-packages</code></td>
+<td>Build local Debian/RPM packages plus versioned Homebrew and Scoop
+manifests.</td>
+</tr>
+<tr>
+<td><code>verify-system-packages</code></td>
+<td>Verify the generated system packages before release.</td>
+</tr>
+<tr>
+<td><code>checksums</code></td>
+<td>Generate the release checksum manifest over <code>dist/</code> for
+artifact verification.</td>
+</tr>
+<tr>
+<td><code>image</code></td>
+<td>Build the local non-root container image tagged
+<code>enumscan:local</code>. Publication is a separate release
+action.</td>
+</tr>
+<tr>
+<td><code>reproducible</code></td>
+<td>Build twice under <code>dist/repro-a</code> and
+<code>dist/repro-b</code>, compare the binaries byte-for-byte, and copy
+the verified build to <code>$(BIN)</code>.</td>
+</tr>
+<tr>
+<td><code>sbom</code></td>
+<td>Write a machine-readable dependency inventory to
+<code>dist/dependencies.json</code>.</td>
+</tr>
+<tr>
+<td><code>clean</code></td>
+<td>Remove the <code>dist/</code> directory.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="verification-and-quality">Verification and quality</h2>
+<table>
+<thead>
+<tr>
+<th>Target</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>test</code></td>
+<td>Run the full Go test suite (<code>go test ./...</code>).</td>
+</tr>
+<tr>
+<td><code>test-compile</code></td>
+<td>Compile all tests without running them; useful where loopback socket
+binds are prohibited. Not a substitute for <code>test</code>.</td>
+</tr>
+<tr>
+<td><code>vet</code></td>
+<td>Run <code>go vet ./...</code>.</td>
+</tr>
+<tr>
+<td><code>fmt-check</code></td>
+<td>Fail if any Go file is not <code>gofmt</code>-clean, listing the
+files to fix.</td>
+</tr>
+<tr>
+<td><code>verify</code></td>
+<td>Run <code>fmt-check</code>, <code>vet</code>, and <code>test</code>
+in sequence. The pre-commit gate.</td>
+</tr>
+<tr>
+<td><code>vulncheck</code></td>
+<td>Run <code>govulncheck</code> against the module graph for
+release-sensitive dependency changes.</td>
+</tr>
+<tr>
+<td><code>threat-intel-test</code></td>
+<td>Unit-test the threat-intelligence sync script with
+<code>scripts/test_sync_threat_intel.py</code>.</td>
+</tr>
+<tr>
+<td><code>dashboard-check</code></td>
+<td>Lint, typecheck, and check the JSX dashboard bundle
+(<code>npm --prefix _frontend run check</code>).</td>
+</tr>
+<tr>
+<td><code>dashboard-build</code></td>
+<td>Rebuild the embedded dashboard bundle after editing
+<code>_frontend/</code>. The generated file must be committed.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="configuration-and-engagement-setup">Configuration and engagement
+setup</h2>
+<table>
+<thead>
+<tr>
+<th>Target</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>init-db</code></td>
+<td>Initialize or migrate the configured datastore for
+<code>$(CONFIG)</code>.</td>
+</tr>
+<tr>
+<td><code>validate-config</code></td>
+<td>Offline validation plus effective-plan preflight in
+<code>$(VALIDATE_FORMAT)</code>; makes no network requests.</td>
+</tr>
+<tr>
+<td><code>engagement-wizard</code></td>
+<td>Guided first-run engagement: validates scope and prerequisites,
+previews the effective plan, and writes a private mode-<code>0600</code>
+configuration to <code>$(ENGAGEMENT_CONFIG)</code> without overwriting
+files.</td>
+</tr>
+<tr>
+<td><code>interactive-scan</code></td>
+<td>One-off guided scan: prompts for an authorized IP/CIDR, profile, and
+authorization reference, runs only against the entered scope, and
+removes its temporary configuration afterward.</td>
+</tr>
+<tr>
+<td><code>scan-templates</code></td>
+<td>List the available assessment templates: <code>external</code>,
+<code>internal</code>, <code>web</code>, <code>api</code>,
+<code>active-directory</code>, <code>kubernetes</code>,
+<code>cloud</code>, <code>bug-bounty</code>, <code>compliance</code>,
+<code>passive</code>, <code>active-testing</code>, <code>quick</code>,
+<code>standard</code>, <code>exhaustive</code>.</td>
+</tr>
+<tr>
+<td><code>new-scan-config</code></td>
+<td>Create a configuration from a named template:
+<code>make new-scan-config TEMPLATE=web OUTPUT_CONFIG=configs/acme.yaml</code>.</td>
+</tr>
+<tr>
+<td><code>scan-template</code></td>
+<td>Copy the comprehensive general-purpose
+<code>configs/scan.template.yaml</code> to
+<code>configs/my-scan.yaml</code>; refuses to overwrite.</td>
+</tr>
+<tr>
+<td><code>web-template</code></td>
+<td>Copy the web template to <code>$(WEB_CONFIG)</code>; refuses to
+overwrite.</td>
+</tr>
+<tr>
+<td><code>quick-template</code></td>
+<td>Copy the quick template to <code>$(QUICK_CONFIG)</code>; refuses to
+overwrite.</td>
+</tr>
+<tr>
+<td><code>standard-template</code></td>
+<td>Copy the standard template to <code>$(STANDARD_CONFIG)</code>;
+refuses to overwrite.</td>
+</tr>
+<tr>
+<td><code>exhaustive-template</code></td>
+<td>Copy the exhaustive template to <code>$(EXHAUSTIVE_CONFIG)</code>;
+refuses to overwrite.</td>
+</tr>
+<tr>
+<td><code>active-scan-template</code></td>
+<td>Copy the Tier 4 active-testing template to
+<code>$(ACTIVE_CONFIG)</code>; read <a
+href="tier4_active_testing.html">Tier 4 active testing</a> and replace
+every <code>REPLACE_</code> value.</td>
+</tr>
+<tr>
+<td><code>doctor</code></td>
+<td>Report local passive-intelligence provider configuration and
+environment-variable presence without contacting providers or printing
+credentials.</td>
+</tr>
+<tr>
+<td><code>doctor-remote</code></td>
+<td>Explicitly probe configured credentialed providers with a bounded
+<code>example.invalid</code> query; may consume API quota.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="scanning-and-monitoring">Scanning and monitoring</h2>
+<table>
+<thead>
+<tr>
+<th>Target</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>scan</code> (alias <code>run</code>)</td>
+<td>Run one scan with a required <code>SCAN_ID</code>. No target or scan
+ID is inferred; both come from the authorized configuration and the
+argument.</td>
+</tr>
+<tr>
+<td><code>active-scan</code></td>
+<td>Alias of <code>scan</code> for a Tier 4 configuration. Configuration
+validation performs the active authorization preflight before the engine
+starts.</td>
+</tr>
+<tr>
+<td><code>monitor</code></td>
+<td>Run the configured bounded recurring scan schedule.</td>
+</tr>
+<tr>
+<td><code>distributed-status</code></td>
+<td>Inspect the local coordinator ledger. It does not dispatch
+work.</td>
+</tr>
+<tr>
+<td><code>distributed-agent</code></td>
+<td>Start a distributed agent with <code>AGENT_ID</code> and
+<code>COORDINATOR_URL</code>.</td>
+</tr>
+<tr>
+<td><code>serve</code> (alias <code>dashboard</code>)</td>
+<td>Start the local API, dashboard, and SSE/WebSocket server on
+<code>127.0.0.1:8080</code> for <code>$(CONFIG)</code>.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="reporting-analysis-and-delivery">Reporting, analysis, and
+delivery</h2>
+<table>
+<thead>
+<tr>
+<th>Target</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>report</code></td>
+<td>Generate a report for <code>SCAN_ID</code> in <code>$(FORMAT)</code>
+(for example <code>markdown</code>, <code>json</code>,
+<code>sarif</code>, <code>executive</code>).</td>
+</tr>
+<tr>
+<td><code>analyze-vulnerabilities</code></td>
+<td>Correlate stored findings with imported vulnerability
+intelligence.</td>
+</tr>
+<tr>
+<td><code>score-risk</code></td>
+<td>Compute deterministic risk scores for a scan.</td>
+</tr>
+<tr>
+<td><code>correlate</code></td>
+<td>Build exposure relationships and attack-path narratives.</td>
+</tr>
+<tr>
+<td><code>compare-scans</code></td>
+<td>Produce differential results between <code>BASELINE_SCAN</code> and
+<code>CURRENT_SCAN</code>.</td>
+</tr>
+<tr>
+<td><code>local-llm-summary</code></td>
+<td>Request an advisory summary from the configured loopback Ollama
+service.</td>
+</tr>
+<tr>
+<td><code>sync-neo4j</code></td>
+<td>Explicitly synchronize a scan's evidence to the configured Neo4j
+instance.</td>
+</tr>
+<tr>
+<td><code>git-secrets</code></td>
+<td>Inspect an explicitly named local worktree (<code>REPO</code>) for
+repository secrets, storing redacted fingerprints; never contacts a
+remote.</td>
+</tr>
+<tr>
+<td><code>notify-webhook</code></td>
+<td>Explicitly deliver scan results to <code>WEBHOOK_URL</code>; HTTPS
+is required except for localhost test endpoints.</td>
+</tr>
+<tr>
+<td><code>notify-slack</code></td>
+<td>Explicitly deliver scan results to
+<code>SLACK_WEBHOOK_URL</code>.</td>
+</tr>
+<tr>
+<td><code>notify-email</code></td>
+<td>Explicitly deliver scan results by SMTP using
+<code>SMTP_SERVER</code>, <code>EMAIL_FROM</code>,
+<code>EMAIL_TO</code>, and optional <code>SMTP_USERNAME</code>.</td>
+</tr>
+<tr>
+<td><code>tui</code></td>
+<td>Open the interactive terminal console for
+<code>$(CONFIG)</code>.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="storage-and-recovery">Storage and recovery</h2>
+<table>
+<thead>
+<tr>
+<th>Target</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>backup-encrypted</code></td>
+<td>Write an AES-256 encrypted backup to <code>BACKUP_PATH</code>,
+reading the key from the environment variable named by
+<code>BACKUP_KEY_ENV</code>.</td>
+</tr>
+<tr>
+<td><code>postgres-migrate</code></td>
+<td>Run the explicit PostgreSQL core-schema preflight and
+migration.</td>
+</tr>
+<tr>
+<td><code>postgres-recovery-drill</code></td>
+<td>Run the separate-database backup and restore drill; requires a
+recovery DSN and explicit restore confirmation. See <a
+href="postgres_recovery.html">PostgreSQL recovery</a>.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="typical-sequences">Typical sequences</h2>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Build and verify a change</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> fmt-check vet test</span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> dashboard-check</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Start from a template, validate, scan, report</span></span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> new-scan-config TEMPLATE=web OUTPUT_CONFIG=configs/acme.yaml</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> validate-config CONFIG=configs/acme.yaml</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> scan CONFIG=configs/acme.yaml SCAN_ID=acme-001</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> report CONFIG=configs/acme.yaml SCAN_ID=acme-001 FORMAT=sarif</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a><span class="co"># Open the operator console</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a><span class="fu">make</span> dashboard CONFIG=configs/acme.yaml</span></code></pre></div>
+  </main>
+  <footer>
+    Enumscan is for explicitly authorized security assessments. Generated from the canonical Markdown documentation.
+  </footer>
+</body>
+</html>

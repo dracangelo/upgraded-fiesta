@@ -38,6 +38,9 @@ build_page operations.md operations.html
 build_page security.md security.html
 build_page plugins.md plugins.html
 build_page development.md development.html
+build_page make_targets.md make_targets.html
+build_page field_validation.md field_validation.html
+build_page postgres_recovery.md postgres_recovery.html
 build_page tier4_active_testing.md tier4_active_testing.html
 
 # Legacy URLs remain stable, but their content now comes from the maintained
