@@ -44,6 +44,10 @@ build_page make_targets.md make_targets.html
 build_page field_validation.md field_validation.html
 build_page postgres_recovery.md postgres_recovery.html
 build_page tier4_active_testing.md tier4_active_testing.html
+build_page data_lifecycle.md data_lifecycle.html
+build_page demonstrations_and_positioning.md demonstrations_and_positioning.html
+build_page marketplace_governance.md marketplace_governance.html
+build_page observability.md observability.html
 
 # Legacy URLs remain stable, but their content now comes from the maintained
 # Markdown guides rather than independent, drifting HTML.

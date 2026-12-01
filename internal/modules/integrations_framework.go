@@ -1,6 +1,9 @@
 package modules
 
-import "strings"
+import (
+	"sort"
+	"strings"
+)
 
 // PassiveProviderDefinition is the single source of truth for a supported
 // third-party passive-intelligence integration. It contains no credentials,
@@ -44,4 +47,56 @@ var passiveProviderCatalog = map[string]PassiveProviderDefinition{
 func passiveProviderDefinition(source string) (PassiveProviderDefinition, bool) {
 	definition, ok := passiveProviderCatalog[strings.ToLower(strings.TrimSpace(source))]
 	return definition, ok
+}
+
+// PassiveIntelSourceInfo is a credential-free summary used by operator prompts.
+// It names required environment variables but never their values.
+type PassiveIntelSourceInfo struct {
+	Name                string
+	RequiredEnvironment []string
+	Mode                string
+}
+
+// SupportedPassiveIntelSources lists every built-in source in stable order.
+func SupportedPassiveIntelSources() []PassiveIntelSourceInfo {
+	names := make([]string, 0, len(passiveProviderCatalog))
+	for name := range passiveProviderCatalog {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	sources := make([]PassiveIntelSourceInfo, 0, len(names))
+	for _, name := range names {
+		definition := passiveProviderCatalog[name]
+		sources = append(sources, PassiveIntelSourceInfo{
+			Name:                name,
+			RequiredEnvironment: append([]string(nil), definition.RequiredEnvironment...),
+			Mode:                definition.Mode,
+		})
+	}
+	return sources
+}
+
+// NormalizePassiveIntelSources lowercases, de-duplicates, and keeps only
+// built-in source names. Unsupported names are returned separately so callers
+// can warn instead of silently scanning with a source that will never run.
+func NormalizePassiveIntelSources(sources []string) (approved []string, unsupported []string) {
+	seen := make(map[string]struct{}, len(sources))
+	for _, source := range sources {
+		name := strings.ToLower(strings.TrimSpace(source))
+		if name == "" {
+			continue
+		}
+		if _, duplicate := seen[name]; duplicate {
+			continue
+		}
+		seen[name] = struct{}{}
+		if _, ok := passiveProviderDefinition(name); !ok {
+			unsupported = append(unsupported, name)
+			continue
+		}
+		approved = append(approved, name)
+	}
+	sort.Strings(approved)
+	sort.Strings(unsupported)
+	return approved, unsupported
 }

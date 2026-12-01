@@ -12,20 +12,60 @@ enumscan -config <configuration.yaml> <command> [arguments]
 
 | Command | Purpose |
 | --- | --- |
-| `engagement-wizard [-target target] [-template template] [-authorization ref] [-output path] [-yes]` | Interactive first-run wizard: validates scope and prerequisites, checks database writability, displays effective-plan preview with duration/probe estimates, and creates private mode-`0600` scope-locked configuration upon explicit operator confirmation. |
+| `engagement-wizard [-target target] [-template template] [-authorization ref] [-output path] [-yes] [-passive-sources list]` | Interactive first-run wizard: validates scope and prerequisites, checks database writability, lists every advanced opt-in and passive-intelligence source with its credential variable, displays effective-plan preview with duration/probe estimates, and creates private mode-`0600` scope-locked configuration upon explicit operator confirmation. Unsupported source names are rejected before the config is written. |
 | `init-db` | Initialize or migrate the configured datastore |
 | `validate-config [-format text\|json]` | Offline validation and effective execution-plan preflight |
 | `capabilities [-format text\|json\|markdown]` | Report authoritative feature status without loading a scan configuration |
 | `doctor [-remote] [-format text\|json]` | Validate provider configuration; `-remote` performs explicit bounded provider calls |
 
 Supported assessment templates for `engagement-wizard`:
+- `quick`: Fast, low-pressure surface check
 - `standard`: General Infrastructure Enumeration (host, port, service, banner, and web discovery)
 - `web`: Web Application & Surface Discovery (crawling, JS analysis, API endpoints, TLS)
 - `network`: Internal Network & Infrastructure (service, banner, protocol capabilities)
 - `api`: API & Microservice Assessment (REST, GraphQL, OpenAPI metadata)
 - `external`: External Perimeter Reconnaissance (DNS record harvest, external perimeter)
 - `cloud`: Cloud Exposure & Asset Mapping (cloud endpoints, certificates, exposure mapping)
+- `active_directory`: Active Directory and Windows infrastructure
+- `kubernetes`: Kubernetes and container control planes
+- `bug_bounty`: Bug-bounty scope with explicit opt-ins
+- `compliance`: Evidence-oriented compliance posture run
+- `passive`: Passive intelligence and offline-source discovery only
 - `all`: All Scan Types (Exhaustive full-surface enumeration across all safe modules)
+
+## Passive intelligence
+
+Passive intelligence is opt-in. `passive_intel.enabled` is the master switch,
+and a provider runs only when it appears in `passive_intel.sources` (or is
+switched on with `provider_controls`). Credentials are read from the process
+environment, never from YAML:
+
+| Source | Credential environment variable |
+| --- | --- |
+| `virustotal` | `VIRUSTOTAL_API_KEY` |
+| `shodan` (IP-only) | `SHODAN_API_KEY` |
+| `censys` (IP-only) | `CENSYS_API_ID` and `CENSYS_API_SECRET` |
+| `securitytrails` | `SECURITYTRAILS_API_KEY` |
+| `fofa` | `FOFA_EMAIL` and `FOFA_API_KEY` |
+| `hunter` | `HUNTER_API_KEY` |
+| `whoisxml` | `WHOISXML_API_KEY` |
+| `hibp` | `HIBP_API_KEY` |
+| `github` | `GITHUB_TOKEN` |
+| `gitlab` | `GITLAB_TOKEN`; optional `GITLAB_API_URL` for self-hosted |
+| `dnsdb` | `DNSDB_API_KEY` |
+| `abuseipdb` (IP-only) | `ABUSEIPDB_API_KEY` |
+| `greynoise` (IP-only) | `GREYNOISE_API_KEY` |
+| `binaryedge` (IP-only) | `BINARYEDGE_API_KEY` |
+| `urlscan` | `URLSCAN_API_KEY` |
+| `otx` | `OTX_API_KEY` |
+| `paste` | `PASTE_MONITOR_URL` (operator endpoint) |
+| `circl_cve`, `wayback`, `bucket` | none |
+
+Copy `configs/passive-intel.example.yaml` (or run `make passive-intel-template`)
+for a commented configuration covering sources, `provider_controls`,
+`provider_versions`, pacing, retry bounds, and response caching. Then run
+`doctor` for the offline preflight and `doctor -remote` only when a bounded
+provider probe is authorized.
 
 ### 2. Scan Execution & Monitoring
 

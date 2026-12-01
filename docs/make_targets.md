@@ -29,6 +29,7 @@ Pass variables after the target, for example
 | `QUICK_CONFIG` | `configs/my-quick-scan.yaml` | `quick-template` | Destination file for the quick template copy. |
 | `STANDARD_CONFIG` | `configs/my-standard-scan.yaml` | `standard-template` | Destination file for the standard template copy. |
 | `EXHAUSTIVE_CONFIG` | `configs/my-exhaustive-scan.yaml` | `exhaustive-template` | Destination file for the exhaustive template copy. |
+| `PASSIVE_CONFIG` | `configs/my-passive-scan.yaml` | `passive-intel-template` | Destination file for the passive-intelligence example copy. |
 | `BASELINE_SCAN` | _(empty)_ | `compare-scans` | Earlier scan used as the comparison baseline. |
 | `CURRENT_SCAN` | _(empty)_ | `compare-scans` | Later scan compared against the baseline. |
 | `BACKUP_PATH` | _(empty)_ | `backup-encrypted` | Destination path for the encrypted backup archive. |
@@ -96,8 +97,9 @@ be supplied: `AGENT_ID` and `COORDINATOR_URL` (`distributed-agent`), `REPO`
 | `quick-template` | Copy the quick template to `$(QUICK_CONFIG)`; refuses to overwrite. |
 | `standard-template` | Copy the standard template to `$(STANDARD_CONFIG)`; refuses to overwrite. |
 | `exhaustive-template` | Copy the exhaustive template to `$(EXHAUSTIVE_CONFIG)`; refuses to overwrite. |
+| `passive-intel-template` | Copy `configs/passive-intel.example.yaml` to `$(PASSIVE_CONFIG)`; refuses to overwrite. The copy documents every supported source and its credential environment variable. |
 | `active-scan-template` | Copy the Tier 4 active-testing template to `$(ACTIVE_CONFIG)`; read [Tier 4 active testing](tier4_active_testing.md) and replace every `REPLACE_` value. |
-| `doctor` | Report local passive-intelligence provider configuration and environment-variable presence without contacting providers or printing credentials. |
+| `doctor` | Report local passive-intelligence provider configuration and environment-variable presence without contacting providers or printing credentials. Start from `configs/passive-intel.example.yaml` or `make passive-intel-template`. |
 | `doctor-remote` | Explicitly probe configured credentialed providers with a bounded `example.invalid` query; may consume API quota. |
 
 ## Scanning and monitoring

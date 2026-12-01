@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Enumscan documentation for authorized security assessments">
+  <title>Demonstrations, Safe Positioning &amp; Operational
+Boundaries — Enumscan documentation</title>
+  <link rel="stylesheet" href="assets/docs.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="brand" href="index.html">enumscan docs</a>
+      <nav class="doc-nav" aria-label="Documentation">
+        <a href="getting-started.html">Start</a>
+        <a href="configuration.html">Configure</a>
+        <a href="cli.html">CLI</a>
+        <a href="capabilities.html">Capabilities</a>
+        <a href="scanning.html">Scanning</a>
+        <a href="reporting-api.html">API &amp; reports</a>
+        <a href="dashboard.html">Dashboard</a>
+        <a href="api_contracts.html">API contracts</a>
+        <a href="operations.html">Operations</a>
+        <a href="observability.html">Observability</a>
+        <a href="field_validation.html">Field validation</a>
+        <a href="postgres_recovery.html">PostgreSQL recovery</a>
+        <a href="data_lifecycle.html">Data lifecycle</a>
+        <a href="security.html">Security</a>
+        <a href="authorized_use.html">Authorized use</a>
+        <a href="demonstrations_and_positioning.html">Positioning</a>
+        <a href="tier4_active_testing.html">Tier 4 testing</a>
+        <a href="architecture-guide.html">Architecture</a>
+        <a href="plugins.html">Plugins</a>
+        <a href="marketplace_governance.html">Marketplace</a>
+        <a href="make_targets.html">Make targets</a>
+        <a href="development.html">Develop</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+<h1
+id="demonstrations-safe-positioning--operational-boundaries">Demonstrations,
+Safe Positioning &amp; Operational Boundaries</h1>
+<p>Enumscan is an authorized enterprise attack surface enumeration and
+security intelligence pipeline. It is engineered specifically for
+defensive security teams, red teams operating under written rules of
+engagement, and compliance auditors.</p>
+<hr />
+<h2 id="1-product-positioning--purpose">1. Product Positioning &amp;
+Purpose</h2>
+<ul>
+<li><strong>Intended Use</strong>: Defensive security posture
+evaluation, attack surface discovery, asset inventory correlation, and
+pre-production security validation.</li>
+<li><strong>Evidentiary Integrity</strong>: Evidence gathered is hashed,
+timestamped, and stored in tamper-evident datastores with full
+cryptographic custody tracking.</li>
+<li><strong>Safety by Default</strong>: Enumscan operates in bounded,
+non-destructive reconnaissance modes unless high-tier active testing is
+explicitly authorized with signed mandates.</li>
+</ul>
+<hr />
+<h2 id="2-strict-operator-boundaries">2. Strict Operator Boundaries</h2>
+<p>All scanning activities must respect non-negotiable boundaries:</p>
+<ol type="1">
+<li><strong>Pre-Authorization Requirement</strong>: Operators must
+supply an authorization reference
+(<code>--authorization &lt;ref&gt;</code>) prior to launching
+scans.</li>
+<li><strong>Deterministic Scoping</strong>: Scans strictly target
+addresses within the declared IP, CIDR, or hostname boundaries.
+Out-of-scope packet emissions are rejected by the engine kernel.</li>
+<li><strong>Bandwidth &amp; Rate Ceilings</strong>: Default execution
+profiles enforce conservative requests-per-second
+(<code>--rate-limit</code>) and worker concurrency limits to prevent
+service disruption on target networks.</li>
+</ol>
+<hr />
+<h2 id="3-non-destructive-guarantees--excluded-behaviors">3.
+Non-Destructive Guarantees &amp; Excluded Behaviors</h2>
+<p>Enumscan explicitly prohibits and excludes behaviors that could
+disrupt production systems:</p>
+<ul>
+<li><strong>No Denial of Service</strong>: The engine does not emit
+high-volume syn-floods, amplification attacks, or memory-exhaustion
+payloads.</li>
+<li><strong>No Decoy / Spoof Scanning</strong>: Spoofed source IP
+scanning (which involves uninvolved third parties) is strictly
+excluded.</li>
+<li><strong>No Automated Exploitation</strong>: Finding verification
+gathers non-intrusive evidentiary indicators (version banners, response
+headers, unauthenticated probes) without executing disruptive exploit
+payloads.</li>
+<li><strong>No Production Secret Harvesting</strong>: Excludes scraping
+credentials from local Docker Compose environments or unverified
+external repositories.</li>
+</ul>
+<hr />
+<h2 id="4-sanitized-synthetic-demonstrations">4. Sanitized Synthetic
+Demonstrations</h2>
+<p>To evaluate the platform, conduct operator training, or integrate
+CI/CD workflows without generating external network packets, Enumscan
+includes a synthetic evaluation suite:</p>
+<ul>
+<li><strong>Documentation Networks</strong>: Utilizes RFC 5737
+(<code>198.51.100.0/24</code>) and RFC 2606 reserved domains
+(<code>*.example.internal</code>).</li>
+<li><strong>Pre-Seeded Evidentiary Data</strong>: Generates realistic
+network assets, service fingerprints (Nginx, OpenSSH, Redis), and
+vulnerability findings (CVE-2023-48795, missing HSTS, exposed
+databases).</li>
+<li><strong>Zero Sockets</strong>: Operates completely in-memory or on
+local SQLite/PostgreSQL stores with zero network packets emitted.</li>
+</ul>
+  </main>
+  <footer>
+    Enumscan is for explicitly authorized security assessments. Generated from the canonical Markdown documentation.
+  </footer>
+</body>
+</html>

@@ -47,11 +47,24 @@ through environment or secret-manager references where supported.
 
 ## Passive intelligence
 
+`passive_intel.enabled` is the master switch: a provider runs only when it is
+listed in `passive_intel.sources` (or switched on with
+`passive_intel.provider_controls`) inside a configuration where passive
+intelligence is enabled. Credentials never belong in YAML. Each provider reads
+its own environment variable (`SHODAN_API_KEY`, `CENSYS_API_ID` plus
+`CENSYS_API_SECRET`, `SECURITYTRAILS_API_KEY`, `VIRUSTOTAL_API_KEY`,
+`GITHUB_TOKEN`, `GITLAB_TOKEN`, `PASTE_MONITOR_URL`, and so on); `wayback`,
+`bucket`, and `circl_cve` need none. `configs/passive-intel.example.yaml` is a
+commented, runnable starting point covering every source and its credential,
+provider controls, version pins, and pacing.
+
 Supported providers include VirusTotal, Shodan, Censys, SecurityTrails, FOFA,
 Hunter.io, WhoisXML API, Have I Been Pwned, GitHub, GitLab, DNSDB, CIRCL CVE
 Search, and configured offline/unauthenticated sources. Provider controls offer
 enable overrides, version pins, pacing, retry bounds, quota discovery, and
-local or explicit remote diagnostics. A validated provider response can be
+local or explicit remote diagnostics. Run `make doctor` for the offline
+preflight (it names missing variables without printing values) and
+`make doctor-remote` only when a bounded provider probe is authorized. A validated provider response can be
 reused within `passive_intel.cache_ttl_seconds` (default 300; `0` disables
 reuse), and a cached body is still recorded as this scan's evidence with its
 provider attribution.

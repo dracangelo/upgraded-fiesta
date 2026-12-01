@@ -18,10 +18,21 @@
         <a href="capabilities.html">Capabilities</a>
         <a href="scanning.html">Scanning</a>
         <a href="reporting-api.html">API &amp; reports</a>
+        <a href="dashboard.html">Dashboard</a>
+        <a href="api_contracts.html">API contracts</a>
         <a href="operations.html">Operations</a>
+        <a href="observability.html">Observability</a>
+        <a href="field_validation.html">Field validation</a>
+        <a href="postgres_recovery.html">PostgreSQL recovery</a>
+        <a href="data_lifecycle.html">Data lifecycle</a>
         <a href="security.html">Security</a>
+        <a href="authorized_use.html">Authorized use</a>
+        <a href="demonstrations_and_positioning.html">Positioning</a>
+        <a href="tier4_active_testing.html">Tier 4 testing</a>
         <a href="architecture-guide.html">Architecture</a>
         <a href="plugins.html">Plugins</a>
+        <a href="marketplace_governance.html">Marketplace</a>
+        <a href="make_targets.html">Make targets</a>
         <a href="development.html">Develop</a>
       </nav>
     </div>
@@ -68,15 +79,31 @@ and reports publicly deprecated algorithms. Configure each family
 independently and provide credentials only through environment or
 secret-manager references where supported.</p>
 <h2 id="passive-intelligence">Passive intelligence</h2>
+<p><code>passive_intel.enabled</code> is the master switch: a provider
+runs only when it is listed in <code>passive_intel.sources</code> (or
+switched on with <code>passive_intel.provider_controls</code>) inside a
+configuration where passive intelligence is enabled. Credentials never
+belong in YAML. Each provider reads its own environment variable
+(<code>SHODAN_API_KEY</code>, <code>CENSYS_API_ID</code> plus
+<code>CENSYS_API_SECRET</code>, <code>SECURITYTRAILS_API_KEY</code>,
+<code>VIRUSTOTAL_API_KEY</code>, <code>GITHUB_TOKEN</code>,
+<code>GITLAB_TOKEN</code>, <code>PASTE_MONITOR_URL</code>, and so on);
+<code>wayback</code>, <code>bucket</code>, and <code>circl_cve</code>
+need none. <code>configs/passive-intel.example.yaml</code> is a
+commented, runnable starting point covering every source and its
+credential, provider controls, version pins, and pacing.</p>
 <p>Supported providers include VirusTotal, Shodan, Censys,
 SecurityTrails, FOFA, Hunter.io, WhoisXML API, Have I Been Pwned,
 GitHub, GitLab, DNSDB, CIRCL CVE Search, and configured
 offline/unauthenticated sources. Provider controls offer enable
 overrides, version pins, pacing, retry bounds, quota discovery, and
-local or explicit remote diagnostics. A validated provider response can
-be reused within <code>passive_intel.cache_ttl_seconds</code> (default
-300; <code>0</code> disables reuse), and a cached body is still recorded
-as this scan's evidence with its provider attribution.</p>
+local or explicit remote diagnostics. Run <code>make doctor</code> for
+the offline preflight (it names missing variables without printing
+values) and <code>make doctor-remote</code> only when a bounded provider
+probe is authorized. A validated provider response can be reused within
+<code>passive_intel.cache_ttl_seconds</code> (default 300;
+<code>0</code> disables reuse), and a cached body is still recorded as
+this scan's evidence with its provider attribution.</p>
 <h2 id="advanced-enumeration">Advanced enumeration</h2>
 <p>The enumeration pipeline additionally provides:</p>
 <ul>

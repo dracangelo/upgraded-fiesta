@@ -18,10 +18,21 @@
         <a href="capabilities.html">Capabilities</a>
         <a href="scanning.html">Scanning</a>
         <a href="reporting-api.html">API &amp; reports</a>
+        <a href="dashboard.html">Dashboard</a>
+        <a href="api_contracts.html">API contracts</a>
         <a href="operations.html">Operations</a>
+        <a href="observability.html">Observability</a>
+        <a href="field_validation.html">Field validation</a>
+        <a href="postgres_recovery.html">PostgreSQL recovery</a>
+        <a href="data_lifecycle.html">Data lifecycle</a>
         <a href="security.html">Security</a>
+        <a href="authorized_use.html">Authorized use</a>
+        <a href="demonstrations_and_positioning.html">Positioning</a>
+        <a href="tier4_active_testing.html">Tier 4 testing</a>
         <a href="architecture-guide.html">Architecture</a>
         <a href="plugins.html">Plugins</a>
+        <a href="marketplace_governance.html">Marketplace</a>
+        <a href="make_targets.html">Make targets</a>
         <a href="development.html">Develop</a>
       </nav>
     </div>
@@ -42,11 +53,14 @@ Setup</h3>
 </thead>
 <tbody>
 <tr>
-<td><code>engagement-wizard [-target target] [-template template] [-authorization ref] [-output path] [-yes]</code></td>
+<td><code>engagement-wizard [-target target] [-template template] [-authorization ref] [-output path] [-yes] [-passive-sources list]</code></td>
 <td>Interactive first-run wizard: validates scope and prerequisites,
-checks database writability, displays effective-plan preview with
-duration/probe estimates, and creates private mode-<code>0600</code>
-scope-locked configuration upon explicit operator confirmation.</td>
+checks database writability, lists every advanced opt-in and
+passive-intelligence source with its credential variable, displays
+effective-plan preview with duration/probe estimates, and creates
+private mode-<code>0600</code> scope-locked configuration upon explicit
+operator confirmation. Unsupported source names are rejected before the
+config is written.</td>
 </tr>
 <tr>
 <td><code>init-db</code></td>
@@ -71,6 +85,7 @@ explicit bounded provider calls</td>
 <p>Supported assessment templates for
 <code>engagement-wizard</code>:</p>
 <ul>
+<li><code>quick</code>: Fast, low-pressure surface check</li>
 <li><code>standard</code>: General Infrastructure Enumeration (host,
 port, service, banner, and web discovery)</li>
 <li><code>web</code>: Web Application &amp; Surface Discovery (crawling,
@@ -83,9 +98,115 @@ OpenAPI metadata)</li>
 harvest, external perimeter)</li>
 <li><code>cloud</code>: Cloud Exposure &amp; Asset Mapping (cloud
 endpoints, certificates, exposure mapping)</li>
+<li><code>active_directory</code>: Active Directory and Windows
+infrastructure</li>
+<li><code>kubernetes</code>: Kubernetes and container control
+planes</li>
+<li><code>bug_bounty</code>: Bug-bounty scope with explicit opt-ins</li>
+<li><code>compliance</code>: Evidence-oriented compliance posture
+run</li>
+<li><code>passive</code>: Passive intelligence and offline-source
+discovery only</li>
 <li><code>all</code>: All Scan Types (Exhaustive full-surface
 enumeration across all safe modules)</li>
 </ul>
+<h2 id="passive-intelligence">Passive intelligence</h2>
+<p>Passive intelligence is opt-in. <code>passive_intel.enabled</code> is
+the master switch, and a provider runs only when it appears in
+<code>passive_intel.sources</code> (or is switched on with
+<code>provider_controls</code>). Credentials are read from the process
+environment, never from YAML:</p>
+<table>
+<thead>
+<tr>
+<th>Source</th>
+<th>Credential environment variable</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>virustotal</code></td>
+<td><code>VIRUSTOTAL_API_KEY</code></td>
+</tr>
+<tr>
+<td><code>shodan</code> (IP-only)</td>
+<td><code>SHODAN_API_KEY</code></td>
+</tr>
+<tr>
+<td><code>censys</code> (IP-only)</td>
+<td><code>CENSYS_API_ID</code> and <code>CENSYS_API_SECRET</code></td>
+</tr>
+<tr>
+<td><code>securitytrails</code></td>
+<td><code>SECURITYTRAILS_API_KEY</code></td>
+</tr>
+<tr>
+<td><code>fofa</code></td>
+<td><code>FOFA_EMAIL</code> and <code>FOFA_API_KEY</code></td>
+</tr>
+<tr>
+<td><code>hunter</code></td>
+<td><code>HUNTER_API_KEY</code></td>
+</tr>
+<tr>
+<td><code>whoisxml</code></td>
+<td><code>WHOISXML_API_KEY</code></td>
+</tr>
+<tr>
+<td><code>hibp</code></td>
+<td><code>HIBP_API_KEY</code></td>
+</tr>
+<tr>
+<td><code>github</code></td>
+<td><code>GITHUB_TOKEN</code></td>
+</tr>
+<tr>
+<td><code>gitlab</code></td>
+<td><code>GITLAB_TOKEN</code>; optional <code>GITLAB_API_URL</code> for
+self-hosted</td>
+</tr>
+<tr>
+<td><code>dnsdb</code></td>
+<td><code>DNSDB_API_KEY</code></td>
+</tr>
+<tr>
+<td><code>abuseipdb</code> (IP-only)</td>
+<td><code>ABUSEIPDB_API_KEY</code></td>
+</tr>
+<tr>
+<td><code>greynoise</code> (IP-only)</td>
+<td><code>GREYNOISE_API_KEY</code></td>
+</tr>
+<tr>
+<td><code>binaryedge</code> (IP-only)</td>
+<td><code>BINARYEDGE_API_KEY</code></td>
+</tr>
+<tr>
+<td><code>urlscan</code></td>
+<td><code>URLSCAN_API_KEY</code></td>
+</tr>
+<tr>
+<td><code>otx</code></td>
+<td><code>OTX_API_KEY</code></td>
+</tr>
+<tr>
+<td><code>paste</code></td>
+<td><code>PASTE_MONITOR_URL</code> (operator endpoint)</td>
+</tr>
+<tr>
+<td><code>circl_cve</code>, <code>wayback</code>,
+<code>bucket</code></td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<p>Copy <code>configs/passive-intel.example.yaml</code> (or run
+<code>make passive-intel-template</code>) for a commented configuration
+covering sources, <code>provider_controls</code>,
+<code>provider_versions</code>, pacing, retry bounds, and response
+caching. Then run <code>doctor</code> for the offline preflight and
+<code>doctor -remote</code> only when a bounded provider probe is
+authorized.</p>
 <h3 id="2-scan-execution--monitoring">2. Scan Execution &amp;
 Monitoring</h3>
 <table>

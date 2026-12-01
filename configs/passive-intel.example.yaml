@@ -1,0 +1,190 @@
+# ==============================================================================
+# ENUMSCAN PASSIVE INTELLIGENCE EXAMPLE CONFIGURATION
+# ==============================================================================
+# Third-party lookups are opt-in and send target names to the selected vendor.
+# Only enable sources that the engagement authorization and the vendor's terms
+# permit, and only for targets in scope.allowed_targets.
+#
+# Credentials are NEVER stored in this file. They are read from the process
+# environment, so export them in the shell that starts enumscan, or supply them
+# through systemd EnvironmentFile=, a container --env-file, a Kubernetes
+# secretKeyRef, or a secrets manager. There is no .env auto-loading.
+#
+# USAGE
+#   1. cp configs/passive-intel.example.yaml configs/my-passive-scan.yaml
+#   2. Replace the target and authorization values below, then choose sources.
+#   3. export only the credentials for the sources you selected.
+#   4. make validate-config CONFIG=configs/my-passive-scan.yaml
+#   5. make doctor CONFIG=configs/my-passive-scan.yaml          # offline, no network
+#      make doctor-remote CONFIG=configs/my-passive-scan.yaml    # explicit probe, may use quota
+#   6. make scan CONFIG=configs/my-passive-scan.yaml SCAN_ID=passive-01
+#
+# CREDENTIAL ENVIRONMENT VARIABLES BY SOURCE
+#   virustotal      VIRUSTOTAL_API_KEY
+#   shodan          SHODAN_API_KEY                      (IP-only lookup)
+#   censys          CENSYS_API_ID + CENSYS_API_SECRET   (IP-only lookup)
+#   securitytrails  SECURITYTRAILS_API_KEY
+#   fofa            FOFA_EMAIL + FOFA_API_KEY
+#   hunter          HUNTER_API_KEY                      (emails are discarded)
+#   whoisxml        WHOISXML_API_KEY
+#   hibp            HIBP_API_KEY                        (verified domains only)
+#   github          GITHUB_TOKEN
+#   gitlab          GITLAB_TOKEN (+ optional GITLAB_API_URL for self-hosted)
+#   dnsdb           DNSDB_API_KEY
+#   circl_cve       no credential (queries fingerprinted CPE vendor/product only)
+#   abuseipdb       ABUSEIPDB_API_KEY                   (IP-only lookup)
+#   greynoise       GREYNOISE_API_KEY                   (IP-only lookup)
+#   binaryedge      BINARYEDGE_API_KEY                  (IP-only lookup)
+#   urlscan         URLSCAN_API_KEY                     (historical search API only)
+#   otx             OTX_API_KEY
+#   wayback         no credential (direct archive requests during the scan)
+#   bucket          no credential (direct public-bucket HEAD requests)
+#   paste           PASTE_MONITOR_URL                   (operator-owned endpoint)
+#
+# MASTER SWITCH
+#   passive_intel.enabled is the global switch. A source runs only when it is
+#   enabled here and listed in sources (or switched on with provider_controls).
+#   provider_controls can disable one selected source, for example shodan=false,
+#   or add one centrally managed source, for example github=true. provider_versions
+#   pins a supported API contract, for example github=2026-03-10.
+# ==============================================================================
+
+database:
+  path: "data/enumscan-passive.sqlite"
+  encryption_key_env: ""
+
+neo4j:
+  uri: ""
+  username: ""
+  password_env: "ENUMSCAN_NEO4J_PASSWORD"
+
+scope:
+  # Replace with the exact domains, hosts, or CIDRs named in the authorization.
+  allowed_targets: ["example.test"]
+  # Replace with the ticket or approval reference from the written authorization.
+  authorization: "AUTH-EXAMPLE-0001"
+
+scheduler:
+  concurrency: 2
+  enable_adaptive_workers: false
+  min_concurrency: 1
+  global_rate_limit_ms: 100
+  per_target_rate_limit_ms: 250
+  module_timeout_ms: 15000
+
+discovery:
+  cidr_max_hosts: 256
+  enable_dns_discovery: true
+  enable_dns_records: true
+  enable_dnssec_validation: false
+  enable_nsec_walking: false
+  enable_nsec3_walking: false
+  nsec_walk_max_records: 16
+  enable_reverse_dns: true
+  enable_wildcard_dns: true
+  enable_rdap: false
+  enable_icmp_sweep: false
+  enable_tcp_host_probes: false
+  tcp_probe_ports: [80, 443]
+  enable_udp_live_probes: false
+  udp_probe_ports: [53, 123]
+  passive_dns_files: []
+  certificate_transparency_files: []
+  passive_capture_files: []
+
+portscan:
+  profile: "external_infrastructure"
+  tcp_ports: [80, 443]
+  udp_ports: []
+  enable_tcp: true
+  enable_udp: false
+  enable_banner: true
+  enable_raw_syn: false
+  enable_raw_scanning: false
+  max_concurrent_ports: 8
+  record_closed_ports: false
+  base_timeout_ms: 750
+  max_timeout_ms: 3000
+
+http:
+  max_depth: 1
+  max_pages_per_host: 25
+  enable_tls: true
+  enable_crawler: false
+  enable_js_analysis: false
+  enable_api_discovery: false
+  enable_screenshots: false
+  enable_directory_api: false
+  enable_secret_intelligence: false
+  enable_web_manifest: false
+  enable_redirect_tracking: true
+  enable_method_enumeration: false
+  enable_source_map_analysis: false
+  enable_cookie_jar: false
+  enable_authenticated_crawling: false
+  auth_cookie_env: ""
+  enable_http3: false
+  max_directory_paths: 0
+  directory_wordlist: []
+  api_paths: []
+
+specialized:
+  enable_protocol_enumeration: false
+  enable_smb: false
+  enable_ldap: false
+  enable_snmp: false
+  enable_snmp_mib_walk: false
+  enable_cloud: false
+  enable_cloud_bucket_discovery: false
+  enable_container: false
+  enable_database: false
+  snmp_communities: []
+
+passive_intel:
+  # Master switch. With this false, no configured source runs.
+  enabled: true
+  # Start with the sources you are authorized to contact. The list below mixes
+  # credentialed and credential-free sources so the preflight output is useful;
+  # remove everything you do not need. All supported names:
+  #   virustotal shodan censys securitytrails fofa hunter whoisxml hibp github
+  #   gitlab dnsdb circl_cve abuseipdb greynoise binaryedge urlscan otx wayback
+  #   bucket paste
+  sources: ["virustotal", "securitytrails", "wayback"]
+  # Optional overrides after the master switch is on:
+  #   ["shodan=false"] disables a selected source,
+  #   ["github=true"] adds a centrally managed source.
+  provider_controls: []
+  # Pin a supported API contract per source, e.g. ["github=2026-03-10"].
+  provider_versions: []
+  enable_quota_discovery: true
+  enable_update_checks: true
+  # Per-provider spacing in milliseconds; raise it for strict rate limits.
+  provider_min_interval_ms: 1000
+  # Upper bound on a compliant wait after a provider returns HTTP 429.
+  max_retry_after_ms: 30000
+  # Reuse a validated provider response within this window; 0 disables reuse.
+  cache_ttl_seconds: 300
+
+scan:
+  profile: "external_infrastructure"
+  targets: ["example.test"]
+  ports: []
+
+reporting:
+  output_dir: "reports"
+  local_llm_url: ""
+  local_llm_model: ""
+  local_llm_timeout_ms: 30000
+
+notifications:
+  enable_scan_completed_webhook: false
+  webhook_url: ""
+
+api:
+  require_auth: false
+  tokens_env: "ENUMSCAN_API_TOKENS"
+
+monitoring:
+  enabled: false
+  interval_minutes: 60
+  max_runs: 1

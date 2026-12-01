@@ -18,10 +18,21 @@
         <a href="capabilities.html">Capabilities</a>
         <a href="scanning.html">Scanning</a>
         <a href="reporting-api.html">API &amp; reports</a>
+        <a href="dashboard.html">Dashboard</a>
+        <a href="api_contracts.html">API contracts</a>
         <a href="operations.html">Operations</a>
+        <a href="observability.html">Observability</a>
+        <a href="field_validation.html">Field validation</a>
+        <a href="postgres_recovery.html">PostgreSQL recovery</a>
+        <a href="data_lifecycle.html">Data lifecycle</a>
         <a href="security.html">Security</a>
+        <a href="authorized_use.html">Authorized use</a>
+        <a href="demonstrations_and_positioning.html">Positioning</a>
+        <a href="tier4_active_testing.html">Tier 4 testing</a>
         <a href="architecture-guide.html">Architecture</a>
         <a href="plugins.html">Plugins</a>
+        <a href="marketplace_governance.html">Marketplace</a>
+        <a href="make_targets.html">Make targets</a>
         <a href="development.html">Develop</a>
       </nav>
     </div>
@@ -123,6 +134,12 @@ href="cli.html">CLI reference</a> for command details.</p>
 <td><code>configs/my-exhaustive-scan.yaml</code></td>
 <td><code>exhaustive-template</code></td>
 <td>Destination file for the exhaustive template copy.</td>
+</tr>
+<tr>
+<td><code>PASSIVE_CONFIG</code></td>
+<td><code>configs/my-passive-scan.yaml</code></td>
+<td><code>passive-intel-template</code></td>
+<td>Destination file for the passive-intelligence example copy.</td>
 </tr>
 <tr>
 <td><code>BASELINE_SCAN</code></td>
@@ -401,6 +418,12 @@ refuses to overwrite.</td>
 refuses to overwrite.</td>
 </tr>
 <tr>
+<td><code>passive-intel-template</code></td>
+<td>Copy <code>configs/passive-intel.example.yaml</code> to
+<code>$(PASSIVE_CONFIG)</code>; refuses to overwrite. The copy documents
+every supported source and its credential environment variable.</td>
+</tr>
+<tr>
 <td><code>active-scan-template</code></td>
 <td>Copy the Tier 4 active-testing template to
 <code>$(ACTIVE_CONFIG)</code>; read <a
@@ -411,7 +434,8 @@ every <code>REPLACE_</code> value.</td>
 <td><code>doctor</code></td>
 <td>Report local passive-intelligence provider configuration and
 environment-variable presence without contacting providers or printing
-credentials.</td>
+credentials. Start from <code>configs/passive-intel.example.yaml</code>
+or <code>make passive-intel-template</code>.</td>
 </tr>
 <tr>
 <td><code>doctor-remote</code></td>

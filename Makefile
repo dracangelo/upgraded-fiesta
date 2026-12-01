@@ -7,6 +7,7 @@ WEB_CONFIG ?= configs/my-web-scan.yaml
 QUICK_CONFIG ?= configs/my-quick-scan.yaml
 STANDARD_CONFIG ?= configs/my-standard-scan.yaml
 EXHAUSTIVE_CONFIG ?= configs/my-exhaustive-scan.yaml
+PASSIVE_CONFIG ?= configs/my-passive-scan.yaml
 TEMPLATE ?=
 OUTPUT_CONFIG ?= configs/my-scan.yaml
 ENGAGEMENT_CONFIG ?= configs/engagement.yaml
@@ -24,51 +25,83 @@ VERSION ?= dev
 
 .DEFAULT_GOAL := help
 
-.PHONY: help init-db backup-encrypted postgres-migrate postgres-recovery-drill serve dashboard dashboard-build dashboard-check run scan validate-config monitor distributed-status distributed-agent engagement-wizard interactive-scan scan-template web-template quick-template standard-template exhaustive-template scan-templates new-scan-config active-scan-template active-scan docs feature-status-check field-validation doctor doctor-remote report notify-webhook notify-slack notify-email local-llm-summary sync-neo4j analyze-vulnerabilities score-risk correlate compare-scans \
+.PHONY: help init-db backup-encrypted postgres-migrate postgres-recovery-drill serve dashboard dashboard-build dashboard-check run scan validate-config monitor distributed-status distributed-agent engagement-wizard interactive-scan scan-template web-template quick-template standard-template exhaustive-template passive-intel-template scan-templates new-scan-config active-scan-template active-scan docs feature-status-check field-validation doctor doctor-remote report notify-webhook notify-slack notify-email local-llm-summary sync-neo4j analyze-vulnerabilities score-risk correlate compare-scans \
 	build build-cross release-archives system-packages verify-system-packages checksums image test test-compile vet fmt-check verify reproducible sbom vulncheck threat-intel-test git-secrets tui clean
 
 
 help:
 	@printf '%s\n' \
-	  'enumscan development and operator targets:' \
+	  'enumscan development and operator targets (every supported make target):' \
+	  '  make help                           # this summary' \
+	  '' \
+	  'SETUP AND VALIDATION' \
+	  '  make engagement-wizard ENGAGEMENT_CONFIG=configs/acme.yaml  # guided scope-locked config; lists every opt-in and passive source' \
+	  '  make interactive-scan                    # one-off authorized scan from a temporary config' \
 	  '  make init-db CONFIG=configs/example.yaml' \
-	  '  make backup-encrypted CONFIG=configs/my-scan.yaml BACKUP_PATH=/secure/path/enumscan.esb  # requires an AES-256 key in ENUMSCAN_BACKUP_KEY' \
-	  '  make postgres-migrate CONFIG=configs/postgres.template.yaml  # explicit PostgreSQL core-schema preflight' \
-	  '  make postgres-recovery-drill  # requires separate recovery DSN and explicit restore confirmation' \
-	  '  make dashboard CONFIG=configs/example.yaml' \
-	  '  make scan CONFIG=configs/example.yaml SCAN_ID=authorized-scan' \
 	  '  make validate-config CONFIG=configs/my-scan.yaml  # offline effective-plan preflight' \
+	  '  make scan-templates                      # list assessment templates' \
+	  '  make new-scan-config TEMPLATE=web OUTPUT_CONFIG=configs/acme.yaml' \
+	  '  make scan-template | quick-template | standard-template | exhaustive-template | web-template' \
+	  '  make passive-intel-template              # copy configs/passive-intel.example.yaml to configs/my-passive-scan.yaml' \
+	  '  make active-scan-template ACTIVE_CONFIG=configs/my-active-scan.yaml' \
+	  '' \
+	  'PASSIVE INTELLIGENCE (credentials come only from the environment, never YAML)' \
+	  '  make doctor CONFIG=configs/my-passive-scan.yaml         # offline provider preflight; no network requests' \
+	  '  make doctor-remote CONFIG=configs/my-passive-scan.yaml  # explicit bounded provider probe; may consume quota' \
+	  '  sources: virustotal shodan censys securitytrails fofa hunter whoisxml hibp github gitlab dnsdb circl_cve' \
+	  '           abuseipdb greynoise binaryedge urlscan otx wayback bucket paste' \
+	  '  env:     SHODAN_API_KEY, CENSYS_API_ID/CENSYS_API_SECRET, SECURITYTRAILS_API_KEY, FOFA_EMAIL/FOFA_API_KEY,' \
+	  '           VIRUSTOTAL_API_KEY, HUNTER_API_KEY, WHOISXML_API_KEY, HIBP_API_KEY, GITHUB_TOKEN, GITLAB_TOKEN,' \
+	  '           DNSDB_API_KEY, ABUSEIPDB_API_KEY, GREYNOISE_API_KEY, BINARYEDGE_API_KEY, URLSCAN_API_KEY, OTX_API_KEY' \
+	  '  extras:  PASTE_MONITOR_URL (paste only); GITLAB_API_URL (optional self-hosted GitLab)' \
+	  '  example: configs/passive-intel.example.yaml' \
+	  '' \
+	  'SCAN EXECUTION' \
+	  '  make scan CONFIG=configs/example.yaml SCAN_ID=authorized-scan' \
+	  '  make run CONFIG=configs/example.yaml SCAN_ID=authorized-scan   # alias of scan' \
 	  '  make monitor CONFIG=configs/monitor.template.yaml  # bounded recurring authorized scans' \
+	  '  make active-scan CONFIG=configs/my-active-scan.yaml SCAN_ID=authorized-active-scan' \
+	  '  make tui CONFIG=configs/example.yaml' \
+	  '' \
+	  'DASHBOARD AND API' \
+	  '  make dashboard CONFIG=configs/example.yaml  # local console on http://127.0.0.1:8080/' \
+	  '  make serve CONFIG=configs/example.yaml      # alias of dashboard' \
+	  '  make dashboard-build                        # rebuild the embedded console bundle after editing _frontend/' \
+	  '  make dashboard-check                        # lint and typecheck the console bundle' \
+	  '' \
+	  'DISTRIBUTED OPERATIONS' \
 	  '  make distributed-status CONFIG=configs/example.yaml  # local coordinator ledger only; does not dispatch work' \
 	  '  make distributed-agent CONFIG=configs/agent.yaml AGENT_ID=agent-east COORDINATOR_URL=https://coordinator:8080' \
-	  '  make engagement-wizard ENGAGEMENT_CONFIG=configs/acme.yaml  # creates a private, authorized, scope-locked config' \
-	  '  make interactive-scan   # prompts for authorized IP/CIDR, profile, and authorization reference' \
-	  '  make scan-template      # copies configs/scan.template.yaml to configs/my-scan.yaml' \
-	  '  make quick-template     # copies configs/quick.template.yaml to configs/my-quick-scan.yaml' \
-	  '  make standard-template  # copies configs/standard.template.yaml to configs/my-standard-scan.yaml' \
-	  '  make exhaustive-template# copies configs/exhaustive.template.yaml to configs/my-exhaustive-scan.yaml' \
-	  '  make web-template       # copies configs/web.template.yaml to configs/my-web-scan.yaml' \
-	  '  make scan-templates     # list assessment-specific templates' \
-	  '  make new-scan-config TEMPLATE=web OUTPUT_CONFIG=configs/acme.yaml' \
-	  '  make active-scan-template ACTIVE_CONFIG=configs/my-active-scan.yaml' \
-	  '  make active-scan CONFIG=configs/my-active-scan.yaml SCAN_ID=authorized-active-scan' \
-	  '  make docs               # regenerate HTML documentation from Markdown' \
-	  '  make doctor CONFIG=configs/my-scan.yaml  # offline provider preflight; no network requests' \
-	  '  make doctor-remote CONFIG=configs/my-scan.yaml  # explicitly probes configured providers; may consume quota' \
+	  '' \
+	  'ANALYSIS AND DELIVERY' \
 	  '  make report CONFIG=configs/example.yaml SCAN_ID=authorized-scan FORMAT=markdown' \
-	  '  make notify-webhook CONFIG=configs/my-scan.yaml SCAN_ID=authorized-scan WEBHOOK_URL=https://...' \
-	  '  make notify-slack CONFIG=configs/my-scan.yaml SCAN_ID=authorized-scan SLACK_WEBHOOK_URL=https://...' \
-	  '  make notify-email CONFIG=configs/my-scan.yaml SCAN_ID=authorized-scan SMTP_SERVER=smtp.example:587 EMAIL_FROM=... EMAIL_TO=...' \
-	  '  make local-llm-summary CONFIG=configs/my-scan.yaml SCAN_ID=authorized-scan  # configured loopback Ollama only' \
-	  '  make sync-neo4j CONFIG=configs/my-scan.yaml SCAN_ID=authorized-scan  # explicit configured evidence sync' \
 	  '  make analyze-vulnerabilities CONFIG=configs/example.yaml SCAN_ID=authorized-scan' \
 	  '  make score-risk CONFIG=configs/example.yaml SCAN_ID=authorized-scan' \
 	  '  make correlate CONFIG=configs/example.yaml SCAN_ID=authorized-scan' \
 	  '  make compare-scans CONFIG=configs/example.yaml BASELINE_SCAN=scan-a CURRENT_SCAN=scan-b' \
 	  '  make git-secrets CONFIG=configs/example.yaml SCAN_ID=repo-a REPO=/absolute/path/to/repo' \
-	  '  make tui CONFIG=configs/example.yaml' \
-	  '  make reproducible build-cross release-archives system-packages verify-system-packages VERSION=v1.2.3 checksums  # versioned archives/packages and checksums' \
-	  '  make build | test | verify'
+	  '  make local-llm-summary CONFIG=configs/my-scan.yaml SCAN_ID=authorized-scan  # configured loopback Ollama only' \
+	  '  make sync-neo4j CONFIG=configs/my-scan.yaml SCAN_ID=authorized-scan  # explicit configured evidence sync' \
+	  '  make notify-webhook CONFIG=configs/my-scan.yaml SCAN_ID=authorized-scan WEBHOOK_URL=https://...' \
+	  '  make notify-slack CONFIG=configs/my-scan.yaml SCAN_ID=authorized-scan SLACK_WEBHOOK_URL=https://...' \
+	  '  make notify-email CONFIG=configs/my-scan.yaml SCAN_ID=authorized-scan SMTP_SERVER=smtp.example:587 EMAIL_FROM=... EMAIL_TO=...' \
+	  '' \
+	  'STORAGE AND RECOVERY' \
+	  '  make backup-encrypted CONFIG=configs/my-scan.yaml BACKUP_PATH=/secure/path/enumscan.esb  # key from ENUMSCAN_BACKUP_KEY' \
+	  '  make postgres-migrate CONFIG=configs/postgres.template.yaml  # explicit PostgreSQL core-schema preflight' \
+	  '  make postgres-recovery-drill  # requires separate recovery DSN and explicit restore confirmation' \
+	  '' \
+	  'DOCUMENTATION AND QUALITY' \
+	  '  make docs                          # regenerate HTML documentation from Markdown (requires pandoc)' \
+	  '  make feature-status-check          # verify the capability manifest matches the implementation' \
+	  '  make field-validation              # network-free release validation record under dist/field-validation' \
+	  '  make test | test-compile | vet | fmt-check | verify' \
+	  '  make vulncheck | threat-intel-test | sbom' \
+	  '' \
+	  'BUILD, PACKAGE, AND RELEASE' \
+	  '  make build | build-cross | reproducible' \
+	  '  make release-archives | system-packages | verify-system-packages | checksums VERSION=v1.2.3' \
+	  '  make image | clean'
 
 init-db:
 	GOCACHE=$(GOCACHE) $(GO) run ./cmd/enumscan -config $(CONFIG) init-db
@@ -110,6 +143,13 @@ distributed-status:
 distributed-agent:
 	@test -n "$(AGENT_ID)" && test -n "$(COORDINATOR_URL)" || (echo 'AGENT_ID and COORDINATOR_URL are required'; exit 2)
 	GOCACHE=$(GOCACHE) $(GO) run ./cmd/enumscan -config $(CONFIG) distributed-agent -agent "$(AGENT_ID)" -coordinator "$(COORDINATOR_URL)"
+
+# Creates an editable passive-intelligence copy that documents every source and
+# the credential environment variable each provider reads. Never overwrites.
+passive-intel-template:
+	@test ! -e "$(PASSIVE_CONFIG)" || (echo '$(PASSIVE_CONFIG) already exists; choose another PASSIVE_CONFIG or edit it directly'; exit 2)
+	cp configs/passive-intel.example.yaml "$(PASSIVE_CONFIG)"
+	@echo 'Created $(PASSIVE_CONFIG). Set provider credentials in the environment, replace the target and authorization, then run make validate-config CONFIG=$(PASSIVE_CONFIG) and make doctor CONFIG=$(PASSIVE_CONFIG).'
 
 # Creates an editable, engagement-specific copy without overwriting an existing file.
 scan-template:

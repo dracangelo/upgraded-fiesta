@@ -19,8 +19,10 @@ The Markdown files are canonical. Matching HTML pages are generated with
 ## Operate enumscan
 
 - [Operations guide](operations.md) — storage, encryption, secrets, monitoring, distributed agents, backup, and release artifacts.
+- [Observability and alerting](observability.md) — metric exports, tracing, and alert-routing architecture.
 - [Field validation](field_validation.md) — release thresholds and the safe authorized-validation record.
 - [PostgreSQL recovery](postgres_recovery.md) — separate-database backup and restore drill.
+- [Data lifecycle](data_lifecycle.md) — retention tiers, legal holds, classification, and purge audit.
 - [Security model](security.md) — trust boundaries, safe defaults, credential handling, and threat model.
 - [Tier 4 active testing](tier4_active_testing.md) — the separate authorization gate and current implementation status.
 
@@ -28,8 +30,20 @@ The Markdown files are canonical. Matching HTML pages are generated with
 
 - [Architecture](architecture.md) — event flow, packages, persistence, and extension points.
 - [Plugins and marketplace](plugins.md) — manifests, permissions, signing, installation, Lua, and gRPC.
+- [Marketplace governance](marketplace_governance.md) — trust architecture, cryptographic verification, and abuse controls.
 - [Make targets](make_targets.md) — every `Makefile` target, what it does, and the variables it reads.
 - [Development guide](development.md) — tests, formatting, verification, and contribution workflow.
+
+## Positioning
+
+- [Demonstrations and positioning](demonstrations_and_positioning.md) — intended operators, safe demonstration boundaries, and operational limits.
+
+## Passive intelligence configuration
+
+The runnable example `configs/passive-intel.example.yaml` documents the
+`passive_intel` block, every supported source, and the credential environment
+variable each provider reads. Start from it, then run `make doctor` for an
+offline preflight before any provider is contacted.
 
 ## Stable legacy links
 

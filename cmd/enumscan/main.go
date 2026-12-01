@@ -758,7 +758,7 @@ func runEngagementWizard(args []string) error {
 	snmpCommunities := wizardFlags.String("snmp-communities", "", "comma-separated authorized SNMP community strings")
 	cloudBuckets := wizardFlags.Bool("cloud-buckets", false, "enable cloud storage bucket candidate discovery")
 	databaseEnum := wizardFlags.Bool("database-enum", false, "enable non-intrusive database enumeration")
-	passiveSources := wizardFlags.String("passive-sources", "", "comma-separated approved passive-intelligence sources")
+	passiveSources := wizardFlags.String("passive-sources", "", "comma-separated approved passive-intelligence sources (virustotal, shodan, censys, securitytrails, fofa, hunter, whoisxml, hibp, github, gitlab, dnsdb, circl_cve, abuseipdb, greynoise, binaryedge, urlscan, otx, wayback, bucket, paste)")
 	maxDepth := wizardFlags.Int("max-depth", 0, "HTTP crawl depth override (0 keeps the profile default)")
 	maxPages := wizardFlags.Int("max-pages", 0, "HTTP max pages per host override (0 keeps the profile default)")
 	reportDir := wizardFlags.String("report-dir", "", "reporting output directory override")
@@ -789,6 +789,19 @@ func runEngagementWizard(args []string) error {
 			return true
 		default:
 			return current
+		}
+	}
+	// printPassiveSourceCatalog lists every built-in source and the credential
+	// environment variables it reads, so the wizard never asks operators to
+	// recall provider names or guess which variable a source needs.
+	printPassiveSourceCatalog := func() {
+		fmt.Println("    Supported sources and their environment credentials (no credential = direct/unauth):")
+		for _, source := range modules.SupportedPassiveIntelSources() {
+			requirement := "no credential"
+			if len(source.RequiredEnvironment) > 0 {
+				requirement = strings.Join(source.RequiredEnvironment, ", ")
+			}
+			fmt.Printf("      %-14s %s\n", source.Name, requirement)
 		}
 	}
 
@@ -833,6 +846,13 @@ func runEngagementWizard(args []string) error {
 		PassiveIntelSources: splitCSV(*passiveSources),
 		MaxDepth:            *maxDepth, MaxPagesPerHost: *maxPages, OutputDir: strings.TrimSpace(*reportDir),
 	}
+	if len(input.PassiveIntelSources) > 0 {
+		approved, unsupported := modules.NormalizePassiveIntelSources(input.PassiveIntelSources)
+		if len(unsupported) > 0 {
+			fmt.Fprintf(os.Stderr, "warning: ignoring unsupported passive-intelligence sources: %s\n", strings.Join(unsupported, ", "))
+		}
+		input.PassiveIntelSources = approved
+	}
 	if !*yes {
 		configure := promptBool("\nConfigure advanced enumeration opt-ins (all optional)", false)
 		if configure {
@@ -852,10 +872,31 @@ func runEngagementWizard(args []string) error {
 				input.SNMPCommunities = splitCSV(entered)
 			}
 			if len(input.PassiveIntelSources) == 0 {
+				printPassiveSourceCatalog()
 				entered, _ := prompt("    Approved passive-intelligence sources (comma-separated, blank to skip): ", "")
-				input.PassiveIntelSources = splitCSV(entered)
+				approved, unsupported := modules.NormalizePassiveIntelSources(splitCSV(entered))
+				if len(unsupported) > 0 {
+					fmt.Fprintf(os.Stderr, "    warning: ignoring unsupported sources: %s\n", strings.Join(unsupported, ", "))
+				}
+				input.PassiveIntelSources = approved
 			}
 		}
+	}
+
+	if len(input.PassiveIntelSources) > 0 {
+		fmt.Println("\n--- PASSIVE INTELLIGENCE PREFLIGHT ---")
+		report := modules.DiagnosePassiveIntel(models.PassiveIntelConfig{Enabled: true, Sources: input.PassiveIntelSources}, os.LookupEnv)
+		for _, provider := range report.Providers {
+			requirement := "no credential"
+			if len(provider.RequiredEnvironment) > 0 {
+				requirement = strings.Join(provider.RequiredEnvironment, ", ")
+			}
+			fmt.Printf("  [%-28s] %-14s %s\n", provider.Status, provider.Source, requirement)
+		}
+		for _, warning := range report.Warnings {
+			fmt.Printf("  note: %s\n", warning)
+		}
+		fmt.Println("  Credentials come from the environment, never this file. Re-check with: enumscan -config <output> doctor")
 	}
 
 	if !*yes {
@@ -909,6 +950,9 @@ func runEngagementWizard(args []string) error {
 			state = "ENABLED"
 		}
 		fmt.Printf("  [%-8s] %-26s %s\n", state, optIn.Name, optIn.Description)
+	}
+	if len(input.PassiveIntelSources) > 0 {
+		fmt.Printf("  Passive sources:     %s\n", strings.Join(input.PassiveIntelSources, ", "))
 	}
 	fmt.Println("\n--- WORKLOAD ESTIMATES ---")
 	fmt.Printf("  Estimated Hosts:     %d\n", preview.EstimatedHosts)
@@ -1036,7 +1080,7 @@ WORKFLOW COMMANDS:
   1. First-Run & Engagement Setup:
      enumscan engagement-wizard [-target ip|cidr|host] [-template <id>] [-authorization ref] [-output configs/engagement.yaml] [-yes]
        templates: quick, standard, web, network, api, external, cloud, active_directory, kubernetes, bug_bounty, compliance, passive, all
-       opt-ins:   [-dnssec] [-nsec] [-nsec3] [-udp] [-udp-ports 53,123] [-snmp-mib-walk] [-snmp-communities c1,c2] [-cloud-buckets] [-database-enum] [-passive-sources src1,src2] [-max-depth n] [-max-pages n] [-report-dir dir]
+       opt-ins:   [-dnssec] [-nsec] [-nsec3] [-udp] [-udp-ports 53,123] [-snmp-mib-walk] [-snmp-communities c1,c2] [-cloud-buckets] [-database-enum] [-passive-sources virustotal,shodan,github] [-max-depth n] [-max-pages n] [-report-dir dir]
      enumscan [-config config.yaml] init-db
      enumscan capabilities [-format text|json|markdown]
      enumscan [-config config.yaml] validate-config [-format text|json]
@@ -1084,6 +1128,16 @@ WORKFLOW COMMANDS:
   7. Operator Diagnostics & Console:
      enumscan [-config config.yaml] tui
 
+  8. Passive Intelligence (opt-in; credentials only from the environment):
+     sources:     virustotal shodan censys securitytrails fofa hunter whoisxml hibp github gitlab dnsdb circl_cve abuseipdb greynoise binaryedge urlscan otx wayback bucket paste
+     credentials: SHODAN_API_KEY; CENSYS_API_ID+CENSYS_API_SECRET; SECURITYTRAILS_API_KEY; FOFA_EMAIL+FOFA_API_KEY;
+                  VIRUSTOTAL_API_KEY; HUNTER_API_KEY; WHOISXML_API_KEY; HIBP_API_KEY; GITHUB_TOKEN; GITLAB_TOKEN;
+                  DNSDB_API_KEY; ABUSEIPDB_API_KEY; GREYNOISE_API_KEY; BINARYEDGE_API_KEY; URLSCAN_API_KEY; OTX_API_KEY
+     extras:      PASTE_MONITOR_URL (required by paste); GITLAB_API_URL (optional self-hosted GitLab)
+     no key:      circl_cve, wayback, bucket
+     example:     configs/passive-intel.example.yaml
+     preflight:   enumscan [-config config.yaml] doctor [-remote] [-format text|json]
+
 EXAMPLES:
   # 1. Guided first-run engagement setup (safe defaults, interactive):
   enumscan engagement-wizard -target 192.168.1.0/24 -template network -authorization AUTH-2026-001 -output configs/corp.yaml -yes
@@ -1091,6 +1145,11 @@ EXAMPLES:
   # 1b. Guided setup with reviewed advanced opt-ins:
   enumscan engagement-wizard -target 192.168.1.0/24 -template network -authorization AUTH-2026-001 \
     -udp -udp-ports 53,123,161 -snmp-mib-walk -snmp-communities REPLACE_COMMUNITY -yes
+
+  # 1c. Passive-only setup, then an offline credential preflight:
+  enumscan engagement-wizard -target example.test -template passive -authorization AUTH-2026-001 \
+    -passive-sources virustotal,securitytrails,wayback -output configs/passive.yaml -yes
+  enumscan -config configs/passive.yaml doctor
 
   # 2. Run scan and view in interactive TUI:
   enumscan -config configs/corp.yaml run scan-01
